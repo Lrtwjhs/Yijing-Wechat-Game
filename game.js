@@ -51,17 +51,23 @@ function resizeCanvas() {
 const stack = [];
 let dirty = true;
 
-/* ---------- 轻提示（小游戏无 wx.showToast 的稳定表现，自绘） ---------- */
+/* ---------- 轻提示（对自 App 版 #whisper：底部药丸、可折行、默认 1.8 秒） ---------- */
 let toastText = '';
 let toastT = 0;
-const TOAST_LIFE = 1.35;
+let toastDur = 1.8;
+const TOAST_LIFE = 1.8;
+const TOAST_PAD_X = 13;
+const TOAST_PAD_Y = 6;
+const TOAST_GAP = 113.5;      /* 药丸底边距屏底：落在页脚诗句上方约 10px，与 App 版同值 */
+const TOAST_FADE = 0.2;
 
 const app = {
   invalidate: function () {
     dirty = true;
   },
-  toast: function (text) {
+  toast: function (text, ms) {
     toastText = text;
+    toastDur = ms ? Math.max(0.6, ms / 1000) : TOAST_LIFE;
     toastT = 0;
     dirty = true;
   },
@@ -105,28 +111,62 @@ const app = {
 };
 
 /* ---------- 渲染 ---------- */
+/* 逐字折行：中文无空格，等宽推进；短句仍是一行，超过 80vw 才折（同 App 版 max-width） */
+function wrapToast(text, maxW) {
+  const out = [];
+  const chars = Array.from(String(text));
+  let line = '';
+  for (let i = 0; i < chars.length; i++) {
+    const next = line + chars[i];
+    if (line && UI.measureSpaced(ctx, next, 1) > maxW) {
+      out.push(line);
+      line = chars[i];
+    } else {
+      line = next;
+    }
+  }
+  out.push(line);
+  return out.length ? out : [''];
+}
+
 function drawToast() {
   if (!toastText) return;
   const W = win.W;
   const H = win.H;
-  const u = W / 750;
-  let a = 1;
-  if (toastT < 0.12) a = toastT / 0.12;
-  else if (toastT > TOAST_LIFE - 0.3) a = Math.max(0, (TOAST_LIFE - toastT) / 0.3);
+  const life = toastDur;
 
   ctx.save();
-  ctx.globalAlpha = a;
-  ctx.font = T.sans(26 * u, 400);
-  const tw = ctx.measureText(toastText).width;
-  const w = tw + 64 * u;
-  const h = 76 * u;
+  ctx.font = T.sans(13, 400);
+  const maxTextW = W * 0.8 - TOAST_PAD_X * 2;
+  const lines = wrapToast(toastText, maxTextW);
+  const lineH = 13 * 1.5;
+  let tw = 0;
+  for (let i = 0; i < lines.length; i++) {
+    tw = Math.max(tw, UI.measureSpaced(ctx, lines[i], 1));
+  }
+  const w = Math.min(W * 0.8, tw + TOAST_PAD_X * 2);
+  const h = lines.length * lineH + TOAST_PAD_Y * 2;
   const x = (W - w) * 0.5;
-  const y = H * 0.76;
-  UI.fillRoundRect(ctx, x, y, w, h, 22 * u, 'rgba(26,26,26,.86)');
-  ctx.fillStyle = T.paper;
-  ctx.textAlign = 'center';
-  ctx.fillText(toastText, W * 0.5, y + h * 0.5 + 9 * u);
-  ctx.textAlign = 'left';
+  const bottom = H - (TOAST_GAP + win.safeBottom);
+  const fly = toastT < TOAST_FADE ? (1 - toastT / TOAST_FADE) * 8 : 0;
+  const y = bottom - h + fly;
+
+  let a = 1;
+  if (toastT < TOAST_FADE) a = toastT / TOAST_FADE;
+  else if (toastT > life - TOAST_FADE) a = Math.max(0, (life - toastT) / TOAST_FADE);
+
+  ctx.globalAlpha = a;
+  ctx.save();
+  ctx.shadowColor = 'rgba(36,32,26,.22)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 6;
+  UI.fillRoundRect(ctx, x, y, w, h, h * 0.5, 'rgba(38,34,31,.92)');
+  ctx.restore();
+
+  ctx.fillStyle = '#FBF7EF';
+  for (let i = 0; i < lines.length; i++) {
+    UI.drawSpacedText(ctx, lines[i], W * 0.5, y + TOAST_PAD_Y + lineH * (i + 0.5) + 4.6, 1, 'center');
+  }
   ctx.restore();
 }
 
@@ -151,7 +191,7 @@ function loop(ts) {
 
   if (toastText) {
     toastT += dt;
-    if (toastT >= TOAST_LIFE) toastText = '';
+    if (toastT >= toastDur) toastText = '';
     dirty = true;
   }
 

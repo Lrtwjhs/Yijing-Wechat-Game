@@ -152,8 +152,8 @@ Play.prototype.makeCtx = function () {
       self.speak(Persona.bye(result));
       self.app.invalidate();
     },
-    note: function (text) {
-      self.app.toast(text);
+    note: function (text, ms) {
+      self.app.toast(text, ms);
     },
     vibrate: function (p) {
       try {
