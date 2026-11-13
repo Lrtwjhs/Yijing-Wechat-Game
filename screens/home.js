@@ -8,6 +8,7 @@ const T = require('../theme.js');
 const UI = require('../core/ui.js');
 const Icons = require('../core/icons.js');
 const S = require('../core/svgpath.js');
+const About = require('../core/about.js');
 
 /* 顺序与文案照 App 版 GAMES：五子 → 黑白 → 围棋 → 象棋 → 国象 */
 const GAMES = [
@@ -41,6 +42,9 @@ let hits = [];
 
 function Home() {
   this.scroll = 0;
+  /* 关于与版本沿革浮层：点朱印打开，压在最上层 */
+  this.about = new About();
+  this.aboutOn = false;
 }
 
 /* ---------- 布局：一次算清，draw 与 onTap 共用 ---------- */
@@ -162,6 +166,9 @@ Home.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.globalAlpha = 1;
 
   ctx.restore();
+
+  /* 关于浮层压在最上层，与原版 #aboutOverlay 的 z-index 一致 */
+  if (this.aboutOn) this.about.draw(ctx, W, H, safeTop || 0, safeBottom || 0);
 };
 
 Home.prototype._title = function (ctx, x, base) {
@@ -315,6 +322,12 @@ Home.prototype._authorSeal = function (ctx, L) {
 
 /* ---------- 交互 ---------- */
 Home.prototype.onTap = function (x, y, app) {
+  if (this.aboutOn) {
+    if (this.about.onTap(x, y) === 'close') this.aboutOn = false;
+    app.invalidate();
+    return true;
+  }
+
   const cy = y + this.scroll;
 
   for (let i = 0; i < hits.length; i++) {
@@ -329,7 +342,9 @@ Home.prototype.onTap = function (x, y, app) {
       return true;
     }
     if (h.type === 'seal') {
-      app.toast('关于弈境 · 待迁移');
+      this.about.reset();
+      this.aboutOn = true;
+      app.invalidate();
       return true;
     }
     if (h.type === 'game') {
@@ -346,6 +361,10 @@ Home.prototype.onTap = function (x, y, app) {
 
 /* 拖动滚动：dy 为手指相对上一次的位移 */
 Home.prototype.onDrag = function (dy, app) {
+  if (this.aboutOn) {
+    if (this.about.onDrag(dy)) app.invalidate();
+    return true;
+  }
   const L = this.L;
   if (!L || L.maxScroll <= 0) return false;
   this.scroll = UI.clamp(this.scroll - dy, 0, L.maxScroll);
