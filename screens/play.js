@@ -8,6 +8,7 @@ const P = require('../core/page.js');
 const Sound = require('../core/sound.js');
 const Rank = require('../engine/rank.js');
 const Persona = require('../engine/persona.js');
+const Respond = require('../engine/respond.js');
 const GAMES = require('../core/games.js').GAMES;
 
 const SAVE_PREFIX = 'yj_save_v1_';
@@ -145,7 +146,7 @@ Play.prototype.makeCtx = function () {
     },
     lockOffer: function () {},
     lockLeave: function () {},
-    aiAsk: function () {},
+    aiAsk: function (kind) { self.aiAsk(kind); },
     confirm: function (title, msg, okText, onOk, cancelText) {
       self.askBox = {
         title: title, msg: msg, okText: okText || '确定',
@@ -1078,6 +1079,7 @@ Play.prototype.tapAsk = function (x, y) {
   }
   if (b.cancelText !== null && inRect(x, y, this.askNo)) {
     this.askBox = null;
+    try { if (b.onCancel) b.onCancel(); } catch (e) {}
     this.app.invalidate();
     return true;
   }
@@ -1124,6 +1126,53 @@ Play.prototype.doOffer = function (kind) {
   this.app.invalidate();
 };
 
+/* 对手主动发起礼数：先开口，气泡展示完再弹窗，避免话与窗同屏抢画面。
+   应下即结算；不允则回一句继续对局，不重弹。 */
+Play.prototype.aiAsk = function (kind) {
+  const self = this;
+  const e = this.engine;
+  if (!e || this.over || !e.endByAiOffer) return;
+  if ((this.aiOfferLeft[kind] | 0) <= 0) return;
+  if (this.offerWait(kind) > 0) return;
+  this.aiOfferLeft[kind] -= 1;
+  this.offerLast[kind] = Date.now();
+
+  let s0 = 0;
+  try { s0 = e.strength ? e.strength() : 0; } catch (err) { s0 = 0; }
+  const said = Persona.press(kind, { s: s0 });
+  if (said) this.speak(said);
+
+  const delay = said && this.say ? this.say.dur : 0;
+  setTimeout(function () {
+    if (self.over) return;
+    const isDraw = kind === 'draw';
+    const isResign = kind === 'resign';
+    self.askBox = {
+      title: isResign ? '对 手 认 输' : (isDraw ? '对 手 求 和' : '对 手 招 降'),
+      msg: isResign ? '对手自认此局已负 · 是否纳降？'
+        : (isDraw ? '对手提议此局作和 · 是否应允？' : '对手劝你认输 · 是否应下？'),
+      okText: isResign ? '纳 降' : (isDraw ? '允和' : '认负'),
+      cancelText: isResign ? '再 战' : (isDraw ? '再战' : '不降'),
+      onOk: function () { self.afterReply(kind, true); },
+      onCancel: function () { self.afterReply(kind, false); }
+    };
+    self.app.invalidate();
+  }, delay);
+};
+
+/* 玩家应对后的收尾：先回一句，展示完再走裁判（应下才结算） */
+Play.prototype.afterReply = function (kind, accepted) {
+  const self = this;
+  const q = Persona.reply(kind, accepted);
+  if (q) this.speak(q);
+  const d = q && this.say ? this.say.dur : 0;
+  setTimeout(function () {
+    if (!accepted || self.over) return;
+    try { if (self.engine && self.engine.endByAiOffer) self.engine.endByAiOffer(kind); } catch (e) {}
+    self.app.invalidate();
+  }, d);
+};
+
 /* 出栈时收尾：拆掉引擎里的定时器与思考态，避免离开后仍在跑 */
 Play.prototype.destroy = function () {
   if (this.sayTicker) { clearInterval(this.sayTicker); this.sayTicker = null; }
@@ -1157,6 +1206,9 @@ Play.prototype.speak = function (text) {
 
 /* 三十秒一拍：拐点 > 关键点 > 平淡 > 情绪 > 随机，一次只开一句。
    与 App 版 shell.js 的 offerTicker 同优先级、同冷却，礼数弹窗不在此列。 */
+/* 三十秒一拍：先由对手评估是否主动发起礼数，无礼数可提才轮到闲话。
+   闲话优先级：拐点 > 关键点 > 平淡 > 情绪 > 随机，一次只开一句。
+   与 App 版 shell.js 的 offerTicker 同序、同冷却。 */
 Play.prototype.startTicker = function () {
   const self = this;
   if (this.sayTicker) clearInterval(this.sayTicker);
@@ -1166,6 +1218,21 @@ Play.prototype.startTicker = function () {
     let s0 = 0, mv = 0;
     try { s0 = e && e.strength ? e.strength() : 0; } catch (err) { s0 = 0; }
     try { mv = e && e.moves ? e.moves() : 0; } catch (err) { mv = 0; }
+
+    /* ① 对手主动认输 / 求和 / 招降：发起即弹窗，本拍不再说闲话 */
+    let ask = null;
+    try {
+      ask = Respond.tick({
+        strength: s0, moves: mv, level: self.levelN, st: self.mood,
+        left: self.aiOfferLeft,
+        cool: {
+          resign: self.offerWait('resign') > 0,
+          draw: self.offerWait('draw') > 0,
+          surrender: self.offerWait('surrender') > 0
+        }
+      });
+    } catch (err) { ask = null; }
+    if (ask) { self.lastStrengthSeen = s0; self.aiAsk(ask); return; }
 
     const now = Date.now();
     let said = null;
