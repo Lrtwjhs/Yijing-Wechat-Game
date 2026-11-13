@@ -394,7 +394,7 @@ function create(o) {
     const cell = (S - pad * 2) / (N - 1);
     const ox = r.x;
     const oy = r.y;
-    const rad = cell * 0.45;
+    const rad = cell * 0.44;      /* App 版 R = CELL * 0.44 */
 
     UI.withShadow(g, 'rgba(60,40,20,.18)', 9, 3, function () {
       UI.fillRoundRect(g, ox, oy, S, S, 14, T.board);
@@ -426,15 +426,15 @@ function create(o) {
 
     /* 外框 */
     g.strokeStyle = T.boardLineStrong;
-    g.lineWidth = 1.8;
+    g.lineWidth = 1.6;
     g.strokeRect(x0, y0, span, span);
 
-    /* 星位 */
-    g.fillStyle = T.boardLineStrong;
+    /* 星位：App 版固定 r=3（CELL=36，约 0.083 格），取墨色而非线色 */
+    g.fillStyle = T.ink;
     const stars = [[3, 3], [11, 3], [3, 11], [11, 11], [7, 7]];
     for (let i = 0; i < stars.length; i++) {
       g.beginPath();
-      g.arc(x0 + stars[i][0] * cell, y0 + stars[i][1] * cell, Math.max(1.6, cell * 0.09), 0, Math.PI * 2);
+      g.arc(x0 + stars[i][0] * cell, y0 + stars[i][1] * cell, Math.max(1.5, cell * 0.083), 0, Math.PI * 2);
       g.fill();
     }
 
@@ -457,6 +457,11 @@ function create(o) {
         const cx = x0 + x * cell;
         const cy = y0 + y * cell;
         const rr = rad * sc;
+        /* 落影：App 版是一枚右下偏移的实心圆（dx 1.4 / dy 2.2，对 R 15.84 的比例） */
+        g.beginPath();
+        g.arc(cx + rr * 0.088, cy + rr * 0.139, rr, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(20,12,6,.25)';
+        g.fill();
         const gr = g.createRadialGradient(cx - rr * 0.32, cy - rr * 0.36, rr * 0.12, cx, cy, rr * 1.02);
         if (v === BLACK) {
           gr.addColorStop(0, '#6a6a6a');
