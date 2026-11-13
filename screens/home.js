@@ -13,7 +13,7 @@ const S = require('../core/svgpath.js');
 const GAMES = [
   { id: 'gomoku', name: '五子棋', en: 'GOMOKU', desc: '十五路纵横 · 五子连珠', ready: true },
   { id: 'reversi', name: '黑白棋', en: 'REVERSI', desc: '方寸翻覆 · 黑白易势', ready: true },
-  { id: 'go', name: '围棋', en: 'GO', desc: '玄素方圆 · 千古无同局', ready: false },
+  { id: 'go', name: '围棋', en: 'GO', desc: '玄素方圆 · 千古无同局', ready: true },
   { id: 'xiangqi', name: '中国象棋', en: 'XIANGQI', desc: '楚河漢界 · 运筹帷幄', ready: false },
   { id: 'chess', name: '国际象棋', en: 'CHESS', desc: '六十四格 · 王的博弈', ready: false }
 ];
