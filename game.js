@@ -18,11 +18,17 @@ function readWindow() {
   } catch (e) {
     info = wx.getSystemInfoSync();
   }
+  const W = info.windowWidth || info.screenWidth || 375;
+  const H = info.windowHeight || info.screenHeight || 667;
+  const sa = info.safeArea;
   return {
-    W: info.windowWidth || info.screenWidth || 375,
-    H: info.windowHeight || info.screenHeight || 667,
+    W: W,
+    H: H,
     DPR: info.pixelRatio || 2,
-    top: (info.safeArea && info.safeArea.top) || 0
+    /* 刘海区顶部内缩，与 App 版 env(safe-area-inset-top) 对应 */
+    safeTop: (sa && sa.top) || 0,
+    /* 底部手势条内缩，对应 env(safe-area-inset-bottom) */
+    safeBottom: sa && sa.bottom ? Math.max(0, H - sa.bottom) : 0
   };
 }
 
@@ -102,7 +108,7 @@ function render() {
   if (!top) return;
 
   ctx.save();
-  top.draw(ctx, W, H, win.top);
+  top.draw(ctx, W, H, win.safeTop, win.safeBottom);
   ctx.restore();
 
   drawToast();
@@ -127,9 +133,10 @@ function loop(ts) {
   requestAnimationFrame(loop);
 }
 
-/* ---------- 触摸：按下到抬起位移小于阈值才算点击 ---------- */
+/* ---------- 触摸：按下到抬起位移小于阈值才算点击；超出则交给当前屏做拖动 ---------- */
 let sx = 0;
 let sy = 0;
+let lastY = 0;
 let moved = false;
 const MOVE_TOL = 12;
 
@@ -138,6 +145,7 @@ wx.onTouchStart(function (e) {
   if (!t) return;
   sx = t.clientX;
   sy = t.clientY;
+  lastY = sy;
   moved = false;
 });
 
@@ -145,6 +153,12 @@ wx.onTouchMove(function (e) {
   const t = e.touches && e.touches[0];
   if (!t) return;
   if (Math.abs(t.clientX - sx) > MOVE_TOL || Math.abs(t.clientY - sy) > MOVE_TOL) moved = true;
+  if (!moved) return;
+  const top = stack[stack.length - 1];
+  if (top && top.onDrag) {
+    top.onDrag(t.clientY - lastY, app);
+  }
+  lastY = t.clientY;
 });
 
 wx.onTouchEnd(function () {

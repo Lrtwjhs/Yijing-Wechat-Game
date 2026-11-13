@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>弈境小游戏 · 复刻预览</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #ececea; height: 100%; overflow: hidden; }
+  #stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; box-shadow: 0 8px 40px rgba(0,0,0,.18); }
+  #err {
+    position: absolute; left: 0; right: 0; top: 0; padding: 12px 16px;
+    background: #b3261e; color: #fff; font: 13px/1.5 Consolas, monospace;
+    white-space: pre-wrap; display: none; z-index: 9;
+  }
+</style>
+</head>
+<body>
+<div id="err"></div>
+<div id="stage"></div>
+
+<script>
+/* 弈境小游戏 · 浏览器复刻预览
+   目的：不依赖微信开发者工具，直接把 game.js 跑在浏览器 Canvas 上，用于自测排版与交互。
+   做法：把 wx.* 垫片化，用同步 CommonJS loader 执行源码（源码本身一行不改）。 */
+
+/* ---------- 视口参数（可用 URL 查询串覆盖）---------- */
+const q = new URLSearchParams(location.search);
+const W = parseInt(q.get('w') || '375', 10);
+const H = parseInt(q.get('h') || '667', 10);
+const INSET = parseInt(q.get('inset') || '44', 10);
+const DPR = parseFloat(q.get('dpr') || '2');
+
+/* ---------- 画布 ---------- */
+const canvas = document.createElement('canvas');
+canvas.style.width = W + 'px';
+canvas.style.height = H + 'px';
+canvas.width = W * DPR;
+canvas.height = H * DPR;
+document.getElementById('stage').appendChild(canvas);
+
+function showError(msg) {
+  const el = document.getElementById('err');
+  el.style.display = 'block';
+  el.textContent += msg + '\n';
+}
+
+/* ---------- wx 垫片 ---------- */
+const storage = {};
+const listeners = { start: [], move: [], end: [], cancel: [] };
+
+function fire(type, x, y) {
+  listeners[type].forEach(function (cb) {
+    cb({ touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }] });
+  });
+}
+
+function pointFromEvent(e) {
+  const r = canvas.getBoundingClientRect();
+  const src = e.touches && e.touches[0] ? e.touches[0] : e;
+  return { x: (src.clientX - r.left) * (W / r.width), y: (src.clientY - r.top) * (H / r.height) };
+}
+
+let down = false;
+canvas.addEventListener('mousedown', function (e) {
+  down = true;
+  const p = pointFromEvent(e);
+  fire('start', p.x, p.y);
+});
+canvas.addEventListener('mousemove', function (e) {
+  if (!down) return;
+  const p = pointFromEvent(e);
+  fire('move', p.x, p.y);
+});
+canvas.addEventListener('mouseup', function (e) {
+  down = false;
+  const p = pointFromEvent(e);
+  fire('end', p.x, p.y);
+});
+canvas.addEventListener('touchstart', function (e) {
+  e.preventDefault();
+  const p = pointFromEvent(e);
+  fire('start', p.x, p.y);
+});
+canvas.addEventListener('touchmove', function (e) {
+  e.preventDefault();
+  const p = pointFromEvent(e);
+  fire('move', p.x, p.y);
+});
+canvas.addEventListener('touchend', function (e) {
+  e.preventDefault();
+  const p = pointFromEvent(e);
+  fire('end', p.x, p.y);
+});
+
+window.wx = {
+  createCanvas: function () { return canvas; },
+  getWindowInfo: function () {
+    return {
+      windowWidth: W,
+      windowHeight: H,
+      screenWidth: W,
+      screenHeight: H,
+      pixelRatio: DPR,
+      safeArea: { top: INSET, bottom: H, left: 0, right: W, width: W, height: H - INSET }
+    };
+  },
+  getSystemInfoSync: function () { return window.wx.getWindowInfo(); },
+  onTouchStart: function (cb) { listeners.start.push(cb); },
+  onTouchMove: function (cb) { listeners.move.push(cb); },
+  onTouchEnd: function (cb) { listeners.end.push(cb); },
+  onTouchCancel: function (cb) { listeners.cancel.push(cb); },
+  onShow: function () {},
+  onHide: function () {},
+  onError: function (cb) { window.addEventListener('error', function (e) { cb && cb(e.message); }); },
+  onWindowResize: function () {},
+  setStorageSync: function (k, v) { storage[k] = v; },
+  getStorageSync: function (k) { return storage[k] === undefined ? '' : storage[k]; },
+  removeStorageSync: function (k) { delete storage[k]; },
+  showToast: function (o) { console.log('[toast]', o && o.title); },
+  createInnerAudioContext: function () {
+    return { play: function () {}, stop: function () {}, destroy: function () {} };
+  }
+};
+
+/* ---------- 同步 CommonJS loader ---------- */
+const FILES = [
+  'game.js',
+  'theme.js',
+  'core/ui.js',
+  'screens/home.js',
+  'screens/play.js',
+  'engine/gomoku-core.js',
+  'engine/open.js'
+];
+
+const modules = {};
+
+function resolvePath(fromPath, rel) {
+  if (rel.charAt(0) !== '.') return rel;
+  const base = fromPath.split('/');
+  base.pop();
+  rel.split('/').forEach(function (seg) {
+    if (!seg || seg === '.') return;
+    if (seg === '..') base.pop();
+    else base.push(seg);
+  });
+  return base.join('/');
+}
+
+function makeRequire(fromPath) {
+  return function (rel) {
+    const p = resolvePath(fromPath, rel);
+    return loadModule(p);
+  };
+}
+
+function loadModule(path) {
+  const m = modules[path];
+  if (!m) throw new Error('模块未预加载: ' + path);
+  if (m.loaded) return m.exports;
+  m.loaded = true;
+  const fn = new Function('module', 'exports', 'require', m.code);
+  fn(m, m.exports, makeRequire(path));
+  return m.exports;
+}
+
+(async function () {
+  try {
+    await Promise.all(FILES.map(async function (f) {
+      /* 静态服务根设在项目根，源码用绝对路径取 */
+      const res = await fetch('/' + f + '?t=' + Date.now());
+      if (!res.ok) throw new Error('读取失败 ' + f + ' HTTP ' + res.status);
+      modules[f] = { code: await res.text(), exports: {}, loaded: false };
+    }));
+
+    /* 入口：game.js 内部自会 require 其余模块并启动主循环 */
+    loadModule('game.js');
+
+    /* 供 Playwright 判定就绪 */
+    window.__yijingReady = true;
+  } catch (e) {
+    showError(e && e.stack ? e.stack : String(e));
+    window.__yijingReady = false;
+    window.__yijingError = String(e);
+  }
+})();
+</script>
+</body>
+</html>

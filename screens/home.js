@@ -1,133 +1,337 @@
 /* 弈境 · 首页（小游戏 Canvas 屏）
-   由原 pages/home/*（WXML + WXSS）改写：没有 DOM，布局与样式全部用 Canvas 画。
-   尺寸基准沿用 rpx：u = 屏宽 / 750，原 76rpx 即 76 * u 像素。 */
+   逐条对自 App 版 index.html 的 .home-head / .seal / .theme-dots / .section-label /
+   .gcard / .gicon / .gmeta / .home-foot 样式值，单位直接用 CSS px（不再乘 u）。
+
+   App 版首页是滚动页，五张卡在小屏上放不下，这里同样做成可拖动滚动。 */
 
 const T = require('../theme.js');
 const UI = require('../core/ui.js');
+const Icons = require('../core/icons.js');
+const S = require('../core/svgpath.js');
 
+/* 顺序与文案照 App 版 GAMES：五子 → 黑白 → 围棋 → 象棋 → 国象 */
 const GAMES = [
-  { id: 'gomoku', name: '五子棋', en: 'GOMOKU', desc: '十五路 · 先连五者胜', glyph: '五', ready: true },
-  { id: 'go', name: '围棋', en: 'GO', desc: '十三路 · 中国规则数子', glyph: '围', ready: false },
-  { id: 'xiangqi', name: '中国象棋', en: 'XIANGQI', desc: '楚河汉界 · 将帅对垒', glyph: '帥', ready: false },
-  { id: 'chess', name: '国际象棋', en: 'CHESS', desc: '八八格 · 王车易位', glyph: '♞', ready: false },
-  { id: 'reversi', name: '黑白棋', en: 'REVERSI', desc: '八八格 · 翻子定局', glyph: '◐', ready: false }
+  { id: 'gomoku', name: '五子棋', en: 'GOMOKU', desc: '十五路纵横 · 五子连珠', ready: true },
+  { id: 'reversi', name: '黑白棋', en: 'REVERSI', desc: '方寸翻覆 · 黑白易势', ready: false },
+  { id: 'go', name: '围棋', en: 'GO', desc: '玄素方圆 · 千古无同局', ready: false },
+  { id: 'xiangqi', name: '中国象棋', en: 'XIANGQI', desc: '楚河漢界 · 运筹帷幄', ready: false },
+  { id: 'chess', name: '国际象棋', en: 'CHESS', desc: '六十四格 · 王的博弈', ready: false }
 ];
 
-/* 触摸命中区，draw 时重建 */
+/* 作者印（一苇杭之）：App 版 .author-seal 内的 48 坐标系线稿，只有描边 */
+const SEAL_PATHS = [
+  { d: 'M24 3v42M3 24h42', w: 1.2, a: 0.5 },
+  { d: 'M26.2 12.9c4-.8 12.6-.8 16.6 0', w: 1.2, a: 1 },
+  { d: 'M27.6 29.6h14.4M31 27v5M38.6 27v5M28.4 33.8h12.2M31.2 35.8h6.6v3.7h-6.6zM28.8 41.6h11.4M34.6 33.4v9.2c0 1.1 2.2 1.3 2.5-.1', w: 1.2, a: 1 },
+  { d: 'M9.2 4.6v15.2M9.2 9.2C7.9 7.2 6.4 5.9 4.7 5.3M9.2 9.2c1.3-2 2.8-3.3 4.5-3.9M9.2 15.2c-1.4 2.3-3.1 4.1-5 5.2M9.2 15.2c1.4 2.3 3.1 4.1 5 5.2M18.4 4.6v1.9M14.6 7.4h6.6M16.6 8.4c-.8 3.6-2.2 7-4 10M20.2 8.4v6.8c0 1.8 1 2.7 2.6 2.5', w: 1.2, a: 1 },
+  { d: 'M4.6 42.2c3.6-.7 11-.7 14.6 0M11.9 42v-7.4M11.9 34.6c-1.2-2-2.9-3.5-4.7-4.2M11.9 34.6c1.2-2 2.9-3.5 4.7-4.2', w: 1.2, a: 1 }
+];
+
+/* 版本与署名：照 App 版 VER_LINE，不自己编 */
+const APP_VER = '3.3.0 Beta';
+const VER_LINE = 'Version ' + APP_VER + ' ©2026 Lrtwjhs';
+
+/* 行盒基线：top 为行盒顶，size 为字号，lh 为行高倍数（默认 1.4） */
+function baseline(top, size, lh) {
+  const box = size * (lh || 1.4);
+  return top + (box - size) * 0.5 + size * 0.86;
+}
+
 let hits = [];
 
-function draw(ctx, W, H) {
-  const u = W / 750;
+function Home() {
+  this.scroll = 0;
+}
+
+/* ---------- 布局：一次算清，draw 与 onTap 共用 ---------- */
+Home.prototype.layout = function (W, H, safeTop, safeBottom) {
+  const PADX = 26;
+  const TITLE = 36, SUB = 13.5, LABEL = 11.5;
+  const CARD_H = 88, CARD_GAP = 12, CARD_MX = 18;
+  const POEM = 12.5, VER = 9;
+
+  const headTop = safeTop + 30;
+  const subTop = headTop + TITLE * 1.1 + 10;
+  const headBottom = subTop + SUB * 1.5 + 6;
+
+  const sealSize = 52;
+  const sealX = W - PADX - sealSize;
+  const sealY = headBottom - 6 - sealSize;
+
+  const dotSize = 14, dotGap = 12;
+  const dotsW = dotSize * 5 + dotGap * 4;
+  const dotsX = W - PADX - dotsW;
+  const dotsY = sealY + sealSize + 6 + 14;
+
+  const labelTop = headBottom;
+  const labelBase = baseline(labelTop + 26, LABEL);
+  const cardsTop = labelTop + 26 + LABEL * 1.4 + 12;
+
+  const cardsBottom = cardsTop + GAMES.length * CARD_H + (GAMES.length - 1) * CARD_GAP + CARD_GAP;
+
+  /* 落款：诗句 → 作者印(11+28) → 版本行(9+行高) → 底留白 30 + 安全区 */
+  const poemTop = cardsBottom + 34;
+  const sealBoxTop = poemTop + POEM * 1.4 + 11;
+  const verTop = sealBoxTop + 28 + 9;
+  const contentH = verTop + VER * 1.4 + 30 + safeBottom;
+
+  /* 内容不足一屏时，落款照 CSS 的 margin-top:auto 贴到底部 */
+  const spare = H - contentH;
+  const footShift = spare > 0 ? spare : 0;
+
+  return {
+    W: W, H: H,
+    headTop: headTop,
+    titleBase: baseline(headTop + 1.8, TITLE, 1.1),
+    subBase: baseline(subTop, SUB),
+    sealX: sealX, sealY: sealY, sealSize: sealSize,
+    dotsX: dotsX, dotsY: dotsY, dotSize: dotSize, dotGap: dotGap,
+    labelBase: labelBase,
+    cardsTop: cardsTop, cardH: CARD_H, cardGap: CARD_GAP, cardMX: CARD_MX,
+    cardsW: W - CARD_MX * 2,
+    poemBase: baseline(poemTop + footShift, POEM),
+    sealBoxY: sealBoxTop + footShift,
+    verBase: baseline(verTop + footShift, VER),
+    contentH: contentH,
+    maxScroll: spare < 0 ? -spare : 0
+  };
+};
+
+/* ---------- 绘制 ---------- */
+Home.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
+  const L = this.layout(W, H, safeTop || 0, safeBottom || 0);
+  this.L = L;
+  const padX = 26;
   hits = [];
+
+  /* 滚动位置收敛（换屏或改窗口尺寸后可能越界） */
+  if (this.scroll > L.maxScroll) this.scroll = L.maxScroll;
+  if (this.scroll < 0) this.scroll = 0;
 
   ctx.fillStyle = T.paper;
   ctx.fillRect(0, 0, W, H);
 
-  /* ---------- 标题 ---------- */
-  const padX = 36 * u;
-  const titleSize = 76 * u;
-  const titleBase = 44 * u + titleSize * 0.82;
-  ctx.font = T.serif(titleSize, 400);
+  ctx.save();
+  ctx.translate(0, -this.scroll);
+
+  /* ---- 标题「弈境」：App 用京華老宋体 + 0.6px 描边补墨量 ---- */
+  ctx.font = T.serif(36, 400);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, '弈境', padX, titleBase, 16 * u, 'left');
+  ctx.strokeStyle = T.ink;
+  ctx.lineWidth = 0.6;
+  this._title(ctx, padX, L.titleBase);
+  /* 「境」重心偏沉，App 版上移 0.02em ≈ 0.72px */
+  this._titleChar(ctx, '境', padX + 36 + 8, L.titleBase - 0.72);
 
-  /* ---------- 副标题 ---------- */
-  const subSize = 24 * u;
-  const subBase = titleBase + 14 * u + subSize * 0.82;
-  ctx.font = T.serif(subSize, 400);
+  /* ---- 副标题 ---- */
+  ctx.font = T.serif(13.5, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '方寸之间 · 自有天地', padX, subBase, 6 * u, 'left');
+  UI.drawSpacedText(ctx, '方寸之间 · 自有天地', padX, L.subBase, 3, 'left');
 
-  /* ---------- 分组标题 ---------- */
-  const secSize = 22 * u;
-  const secBase = subBase + 56 * u + secSize * 0.82;
-  ctx.font = T.sans(secSize, 400);
+  /* ---- 朱印（关于弈境） ---- */
+  this._seal(ctx, L);
+  hits.push({ type: 'seal', x: L.sealX, y: L.sealY, w: L.sealSize, h: L.sealSize });
+
+  /* ---- 主题圆点 ---- */
+  this._dots(ctx, L);
+
+  /* ---- 分组标题：选 择 棋 局 ---- */
+  ctx.font = T.sans(11.5, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '选择棋局', padX + 4 * u, secBase, 8 * u, 'left');
+  UI.drawSpacedText(ctx, '选择棋局', padX + 2, L.labelBase, 8, 'left');
 
-  /* ---------- 棋种卡片 ---------- */
-  const listTop = secBase + 24 * u;
-  const cardX = padX;
-  const cardW = W - padX * 2;
-  const cardH = 156 * u;
-  const gap = 18 * u;
-
-  /* 屏太矮时压缩卡片与间距，保证五张卡不压到落款 */
-  const footerH = 92 * u;
-  const needH = cardH * GAMES.length + gap * (GAMES.length - 1);
-  const avail = H - listTop - footerH;
-  const k = needH > avail ? Math.max(0.78, avail / needH) : 1;
-  const cH = cardH * k;
-  const cGap = gap * k;
-  const iconS = 108 * u * k;
-
+  /* ---- 五棋卡片 ---- */
   for (let i = 0; i < GAMES.length; i++) {
-    const g = GAMES[i];
-    const cy = listTop + i * (cH + cGap);
-
-    ctx.globalAlpha = g.ready ? 1 : 0.45;
-
-    UI.withShadow(ctx, 'rgba(0,0,0,.07)', 18 * u, 6 * u, function () {
-      UI.fillRoundRect(ctx, cardX, cy, cardW, cH, 36 * u, T.card);
-    });
-
-    /* 字形图标底 */
-    const iconX = cardX + 26 * u;
-    const iconY = cy + (cH - iconS) * 0.5;
-    UI.fillRoundRect(ctx, iconX, iconY, iconS, iconS, 30 * u * k, T.paper);
-    ctx.font = T.serif(52 * u * k, 400);
-    ctx.fillStyle = T.ink;
-    ctx.textAlign = 'center';
-    ctx.fillText(g.glyph, iconX + iconS * 0.5, iconY + iconS * 0.5 + 52 * u * k * 0.36);
-    ctx.textAlign = 'left';
-
-    /* 名称 / 英名 / 说明 */
-    const mx = iconX + iconS + 26 * u;
-    const nameBase = cy + cH * 0.5 - 6 * u;
-    ctx.font = T.serif(32 * u, 700);
-    ctx.fillStyle = T.ink;
-    ctx.fillText(g.name, mx, nameBase);
-    const nameW = ctx.measureText(g.name).width;
-
-    ctx.font = T.serif(18 * u, 400);
-    ctx.fillStyle = T.ink2;
-    ctx.fillText(g.en, mx + nameW + 10 * u, nameBase - 2 * u);
-
-    ctx.font = T.sans(22 * u, 400);
-    ctx.fillStyle = T.ink2;
-    ctx.fillText(g.desc, mx, nameBase + 30 * u);
-
-    /* 右侧指示 */
-    ctx.font = g.ready ? T.sans(30 * u, 400) : T.sans(22 * u, 400);
-    ctx.fillStyle = T.chev;
-    ctx.textAlign = 'right';
-    ctx.fillText(g.ready ? '›' : '待迁移', cardX + cardW - 26 * u, cy + cH * 0.5 + 9 * u);
-    ctx.textAlign = 'left';
-
-    ctx.globalAlpha = 1;
-    hits.push({ x: cardX, y: cy, w: cardW, h: cH, id: g.id, ready: g.ready });
+    this._card(ctx, L, i, GAMES[i]);
   }
 
-  /* ---------- 落款 ---------- */
-  const footBase = H - 46 * u;
+  /* ---- 落款 ---- */
   ctx.globalAlpha = 0.75;
-  ctx.font = T.serif(24 * u, 400);
+  ctx.font = T.serif(12.5, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '闲敲棋子落灯花', W * 0.5, footBase, 8 * u, 'center');
+  UI.drawSpacedText(ctx, '闲敲棋子落灯花', W * 0.5, L.poemBase, 8, 'center');
+  ctx.globalAlpha = 1;
+
+  this._authorSeal(ctx, L);
 
   ctx.globalAlpha = 0.5;
-  ctx.font = T.sans(18 * u, 400);
+  ctx.font = T.sans(9, 600);
   ctx.fillStyle = T.ink2;
-  ctx.textAlign = 'center';
-  ctx.fillText('Version 0.2.0 小游戏版', W * 0.5, footBase + 26 * u);
-  ctx.textAlign = 'left';
+  UI.drawSpacedText(ctx, VER_LINE, W * 0.5, L.verBase, 1.4, 'center');
   ctx.globalAlpha = 1;
-}
 
-function onTap(x, y, app) {
+  ctx.restore();
+};
+
+Home.prototype._title = function (ctx, x, base) {
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.fillText('弈', x, base);
+  ctx.strokeText('弈', x, base);
+  ctx.restore();
+};
+
+Home.prototype._titleChar = function (ctx, ch, x, base) {
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.fillText(ch, x, base);
+  ctx.strokeText(ch, x, base);
+  ctx.restore();
+};
+
+Home.prototype._seal = function (ctx, L) {
+  const size = L.sealSize;
+  const cx = L.sealX + size * 0.5;
+  const cy = L.sealY + size * 0.5;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-4 * Math.PI / 180);
+  ctx.translate(-cx, -cy);
+
+  UI.withShadow(ctx, T.accentGlow, 12, 4, function () {
+    UI.fillRoundRect(ctx, L.sealX, L.sealY, size, size, 10, T.seal);
+  });
+
+  /* 内框 40×40，描边 1.5 米白 */
+  ctx.strokeStyle = 'rgba(251,247,239,.75)';
+  ctx.lineWidth = 1.5;
+  UI.roundRectPath(ctx, cx - 20, cy - 20, 40, 40, 5);
+  ctx.stroke();
+
+  ctx.font = T.serif(27, 400);
+  ctx.fillStyle = T.sealInk;
+  ctx.strokeStyle = T.sealInk;
+  ctx.lineWidth = 0.36;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('弈', cx, cy + 1);
+  ctx.strokeText('弈', cx, cy + 1);
+  ctx.restore();
+};
+
+Home.prototype._dots = function (ctx, L) {
+  const list = T.list();
+  const r = L.dotSize * 0.5;
+
+  for (let i = 0; i < list.length; i++) {
+    const th = list[i];
+    const x = L.dotsX + i * (L.dotSize + L.dotGap) + r;
+    const y = L.dotsY + r;
+
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = th.bar;
+    ctx.fill();
+    ctx.strokeStyle = th.id === 'moyu' ? 'rgba(255,255,255,.32)' : 'rgba(0,0,0,.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    /* 选中只加朱红细环，不放大 */
+    if (th.id === T.id) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+      ctx.strokeStyle = '#D6321F';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    hits.push({ type: 'theme', id: th.id, x: x - r - 8, y: y - r - 8, w: L.dotSize + 16, h: L.dotSize + 16 });
+  }
+};
+
+Home.prototype._card = function (ctx, L, i, g) {
+  const x = L.cardMX;
+  const y = L.cardsTop + i * (L.cardH + L.cardGap);
+  const w = L.cardsW;
+  const h = L.cardH;
+
+  /* 卡片投影 0 3px 18px rgba(...,.07) */
+  UI.withShadow(ctx, T.shadow, T.shadowBlur, T.shadowY, function () {
+    UI.fillRoundRect(ctx, x, y, w, h, 18, T.card);
+  });
+
+  /* 图标底 54×54 */
+  const tileS = 54;
+  const tileX = x + 18;
+  const tileY = y + (h - tileS) * 0.5;
+  UI.fillRoundRect(ctx, tileX, tileY, tileS, tileS, 15, T.paper);
+  Icons.draw(ctx, g.id, tileX + 10, tileY + 10, 34, T);
+
+  const mx = tileX + tileS + 15;
+
+  /* 名称：19px 宋体 700，字距 1 */
+  ctx.font = T.serif(19, 700);
+  ctx.fillStyle = T.ink;
+  const nmBase = y + 40.1;
+  const nmW = UI.drawSpacedText(ctx, g.name, mx, nmBase, 1, 'left');
+
+  /* 英文：9.5px 600，字距 2.2，上抬 2px */
+  ctx.font = T.sans(9.5, 600);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, g.en, mx + nmW + 9, nmBase - 2, 2.2, 'left');
+
+  /* 说明：12.5px，字距 .5 */
+  ctx.font = T.sans(12.5, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, g.desc, mx, y + 62.8, 0.5, 'left');
+
+  /* 右箭头 16×16，透明度 .4 */
+  ctx.save();
+  ctx.globalAlpha = 0.4;
+  ctx.translate(x + w - 18 - 16, y + (h - 16) * 0.5);
+  S.strokePath(ctx, 'M6 3l5 5-5 5', T.ink2, 1.8, 'round', 'round');
+  ctx.restore();
+
+  /* 未迁移的棋种不加灰罩：App 版五棋同权，压暗会让整页看起来"坏了一半"。
+     点进去才提示，视觉上保持原样。 */
+
+  hits.push({ type: 'game', id: g.id, ready: g.ready, x: x, y: y, w: w, h: h });
+};
+
+Home.prototype._authorSeal = function (ctx, L) {
+  const bx = L.W * 0.5 - 14;
+  const by = L.sealBoxY;
+
+  ctx.save();
+  ctx.fillStyle = T.sealPaper;
+  ctx.fillRect(bx, by, 28, 28);
+  ctx.strokeStyle = 'rgba(214,50,31,.78)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(bx, by, 28, 28);
+
+  /* 内图 25.5×25.5，居中，48 坐标系 */
+  const s = 25.5 / 48;
+  ctx.translate(bx + (28 - 25.5) * 0.5, by + (28 - 25.5) * 0.5);
+  ctx.scale(s, s);
+  for (let i = 0; i < SEAL_PATHS.length; i++) {
+    const p = SEAL_PATHS[i];
+    ctx.globalAlpha = p.a;
+    S.strokePath(ctx, p.d, '#D6321F', p.w, 'butt');
+  }
+  ctx.restore();
+};
+
+/* ---------- 交互 ---------- */
+Home.prototype.onTap = function (x, y, app) {
+  const cy = y + this.scroll;
+
   for (let i = 0; i < hits.length; i++) {
     const h = hits[i];
-    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) {
+    if (x < h.x || x > h.x + h.w || cy < h.y || cy > h.y + h.h) continue;
+
+    if (h.type === 'theme') {
+      if (T.set(h.id)) {
+        app.toast(T.name + ' · ' + T.note.split(' · ')[1]);
+        app.invalidate();
+      }
+      return true;
+    }
+    if (h.type === 'seal') {
+      app.toast('关于弈境 · 待迁移');
+      return true;
+    }
+    if (h.type === 'game') {
       if (!h.ready) {
         app.toast('该棋种迁移中');
         return true;
@@ -137,9 +341,15 @@ function onTap(x, y, app) {
     }
   }
   return false;
-}
-
-module.exports = {
-  draw: draw,
-  onTap: onTap
 };
+
+/* 拖动滚动：dy 为手指相对上一次的位移 */
+Home.prototype.onDrag = function (dy, app) {
+  const L = this.L;
+  if (!L || L.maxScroll <= 0) return false;
+  this.scroll = UI.clamp(this.scroll - dy, 0, L.maxScroll);
+  app.invalidate();
+  return true;
+};
+
+module.exports = new Home();
