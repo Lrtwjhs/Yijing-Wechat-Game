@@ -6,6 +6,7 @@ const T = require('../theme.js');
 const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const Store = require('../core/store.js');
+const Sound = require('../core/sound.js');
 const Games = require('../core/games.js');
 
 const PADX = 18;
@@ -60,8 +61,15 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.fillRect(0, 0, W, H);
 
   const meta = Games.meta(this.gameId) || { name: '对局', en: '' };
-  const hd = P.head(ctx, W, safeTop || 0, { title: meta.name, en: meta.en });
-  this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  const hd = P.head(ctx, W, safeTop || 0, {
+    title: meta.name, en: meta.en,
+    btns: [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }]
+  });
+  this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  for (let i = 0; i < hd.btns.length; i++) {
+    const b2 = hd.btns[i];
+    this.hits.push({ type: b2.type, fixed: true, x: b2.x, y: b2.y, w: b2.w, h: b2.h });
+  }
 
   ctx.save();
   ctx.translate(0, -this.scroll);
@@ -132,8 +140,11 @@ Levels.prototype.onTap = function (x, y) {
   const sy = y + this.scroll;
   for (let i = 0; i < this.hits.length; i++) {
     const h = this.hits[i];
-    if (x < h.x || x > h.x + h.w || sy < h.y || sy > h.y + h.h) continue;
+    const py = h.fixed ? y : sy;      /* 页头不随列表滚动 */
+    if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
+    if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
+    if (h.type === 'persona') { this.app.toast('真人化未迁移'); return; }
     if (h.type === 'level') { this.app.openSortition(this.gameId, h.n); return; }
   }
 };

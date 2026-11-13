@@ -6,6 +6,7 @@ const T = require('../theme.js');
 const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const Store = require('../core/store.js');
+const Sound = require('../core/sound.js');
 
 const PADX = 18;
 const ROW_H = 89;
@@ -83,20 +84,14 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   /* 页头固定不随列表滚动 */
   const meta = this._meta();
-  const hd = P.head(ctx, W, safeTop || 0, { title: meta.name, en: meta.en });
-  this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
-  if (Store.list().length) {
-    /* 管理态开关：三点竖排 */
-    const mx = W - 14 - 19, my = hd.backRect.y + 19;
-    ctx.save();
-    ctx.fillStyle = this.managing ? T.accent : T.ink2;
-    for (let i = -1; i <= 1; i++) {
-      ctx.beginPath();
-      ctx.arc(mx, my + i * 6.4, 1.55, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    this.hits.push({ type: 'manage', x: W - 14 - 38, y: hd.backRect.y, w: 38, h: 38 });
+  /* 右侧三键与 App 版 DOM 同序：真人化 → 音效 → 管理（最靠右） */
+  const headBtns = [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }];
+  if (Store.list().length) headBtns.push({ type: 'manage', on: this.managing });
+  const hd = P.head(ctx, W, safeTop || 0, { title: meta.name, en: meta.en, btns: headBtns });
+  this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  for (let i = 0; i < hd.btns.length; i++) {
+    const b2 = hd.btns[i];
+    this.hits.push({ type: b2.type, fixed: true, x: b2.x, y: b2.y, w: b2.w, h: b2.h });
   }
 
   ctx.save();
@@ -398,10 +393,13 @@ Users.prototype.onTap = function (x, y) {
   const sy = y + this.scroll;
   for (let i = 0; i < this.hits.length; i++) {
     const h = this.hits[i];
-    if (x < h.x || x > h.x + h.w || sy < h.y || sy > h.y + h.h) continue;
+    const py = h.fixed ? y : sy;      /* 页头不随列表滚动，用屏幕坐标判定 */
+    if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
 
     if (h.type === 'back') { this.app.back(); return; }
     if (h.type === 'manage') { this.managing = !this.managing; this.app.invalidate(); return; }
+    if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
+    if (h.type === 'persona') { this.app.toast('真人化未迁移'); return; }
     if (h.type === 'edit') { this.openForm('edit', h.uid); return; }
     if (h.type === 'del') { this._confirmDelete(h.uid); return; }
     if (h.type === 'add') { this.openForm('create', ''); return; }

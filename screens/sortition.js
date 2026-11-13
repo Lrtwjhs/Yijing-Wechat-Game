@@ -7,6 +7,7 @@ const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const Store = require('../core/store.js');
 const Games = require('../core/games.js');
+const Sound = require('../core/sound.js');
 
 const PADX = 18;
 const ROW_H = 92;
@@ -52,9 +53,14 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   const meta = Games.meta(this.gameId) || { name: '对局', en: '' };
   const hd = P.head(ctx, W, safeTop || 0, {
     title: meta.name,
-    pill: LEVEL_NAMES[this.levelN - 1] + '境'
+    pill: LEVEL_NAMES[this.levelN - 1] + '境',
+    btns: [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }]
   });
   this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  for (let i = 0; i < hd.btns.length; i++) {
+    const b2 = hd.btns[i];
+    this.hits.push({ type: b2.type, x: b2.x, y: b2.y, w: b2.w, h: b2.h });
+  }
 
   /* ---- hero ---- */
   const qy = L.headBottom + 24;
@@ -130,6 +136,8 @@ Sortition.prototype.onTap = function (x, y) {
     const h = this.hits[i];
     if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
+    if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
+    if (h.type === 'persona') { this.app.toast('真人化未迁移'); return; }
     if (h.type === 'home') { this.app.home(); return; }
     if (h.type === 'side') { this.app.openPlay(this.gameId, this.levelN, h.side); return; }
   }
