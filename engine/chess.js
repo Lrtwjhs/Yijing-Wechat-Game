@@ -1491,6 +1491,9 @@ const Game = (function () {
         }
       }
 
+      /* 素白／天青：方格之上、棋子之下叠一层极淡的径向内光 */
+      T.sheen(g, 0, 0, VW, VH, 12, { cy: 0.44 });
+
       /* 棋盘外框 */
       g.strokeStyle = T.xqLine;
       g.globalAlpha = 0.65;

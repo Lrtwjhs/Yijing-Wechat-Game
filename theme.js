@@ -148,6 +148,15 @@ function readSaved() {
   }
 }
 
+/* 棋盘釉光：素白（羊脂玉）／天青（青瓷釉）／玄墨（乌木）三套在底色之上、
+   格线之下叠一层极淡的径向内光。数值取自 App 版各棋种的 sheen 渐变定义：
+   五子棋与国象 cy 44%，象棋 cy 50% 且多一套玄墨。 */
+const SHEEN = {
+  subai: { cy: 0.44, stops: [[0, 'rgba(255,255,255,.12)'], [0.55, 'rgba(255,255,255,.04)'], [1, 'rgba(255,255,255,.03)']] },
+  tianqing: { cy: 0.44, stops: [[0, 'rgba(255,255,255,.06)'], [0.55, 'rgba(255,255,255,.02)'], [1, 'rgba(28,60,76,.06)']] },
+  moyu: { cy: 0.50, stops: [[0, 'rgba(255,255,255,.06)'], [0.55, 'rgba(255,255,255,.015)'], [1, 'rgba(0,0,0,.05)']] }
+};
+
 const api = {
   list: function () { return THEMES; },
   SERIF: SERIF,
@@ -183,6 +192,38 @@ function apply(theme) {
 
 /* 启动时读存档，默认暖米 */
 apply(byId(readSaved()) || THEMES[0]);
+
+/* 在已填好底色的棋盘上叠釉光；opt.cy 覆盖中心高度比，opt.moyu 允许玄墨 */
+api.sheen = function (ctx, x, y, w, h, r, opt) {
+  opt = opt || {};
+  const s = SHEEN[api.id];
+  if (!s || (api.id === 'moyu' && !opt.moyu)) return false;
+
+  const rr = Math.min(r || 0, w * 0.5, h * 0.5);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.arcTo(x + w, y, x + w, y + rr, rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+  ctx.lineTo(x + rr, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rr, rr);
+  ctx.lineTo(x, y + rr);
+  ctx.arcTo(x, y, x + rr, y, rr);
+  ctx.closePath();
+  ctx.clip();
+
+  ctx.translate(x + w * 0.5, y + h * (opt.cy != null ? opt.cy : s.cy));
+  ctx.scale(1, h / w);
+  const R = w * 0.76;
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+  for (let i = 0; i < s.stops.length; i++) g.addColorStop(s.stops[i][0], s.stops[i][1]);
+  ctx.fillStyle = g;
+  ctx.fillRect(-w, -w, w * 2, w * 2);
+  ctx.restore();
+  return true;
+};
 
 api.set = function (id) {
   const th = byId(id);

@@ -404,6 +404,9 @@ function create(o) {
     UI.roundRectPath(g, ox, oy, S, S, 14);
     g.clip();
 
+    /* 素白／天青：底色之上、格线之下叠一层极淡的径向内光 */
+    T.sheen(g, ox, oy, S, S, 14, { cy: 0.44 });
+
     const x0 = ox + pad;
     const y0 = oy + pad;
     const span = (N - 1) * cell;

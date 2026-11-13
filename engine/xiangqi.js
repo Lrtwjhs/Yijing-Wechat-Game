@@ -1371,6 +1371,9 @@ const Game = (function () {
       g.fillStyle = wg;
       g.fill();
 
+      /* 素白／天青／玄墨：底色之上、格线之下叠一层极淡的径向内光 */
+      T.sheen(g, 0, 0, VW, VH, 20, { cy: 0.50, moyu: true });
+
       /* 格线：第 4~5 行之间是河，竖线在此断开 */
       g.strokeStyle = XQLINE;
       g.lineWidth = 1.15;
