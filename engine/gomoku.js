@@ -477,19 +477,23 @@ function create(o) {
       }
     }
 
-    /* 最后一手：黑子白叉、白子朱叉，与 App 版一致 */
+    /* 最后一手：朱红实心小点（App 版 r=5.8 / 子半径 15.84），随入场缩放同步 */
     if (lastMove) {
       const cx = x0 + lastMove.x * cell;
       const cy = y0 + lastMove.y * cell;
-      const d = rad * 0.45;
-      g.strokeStyle = lastMove.color === BLACK ? 'rgba(255,255,255,.9)' : 'rgba(196,85,28,.95)';
-      g.lineWidth = 1.6;
+      let sc2 = 1;
+      const t2 = pops[lastMove.y * N + lastMove.x];
+      if (t2) {
+        const age2 = Date.now() - t2;
+        if (age2 < POP_MS) {
+          const p2 = age2 / POP_MS;
+          sc2 = p2 < 0.7 ? (0.4 + 0.7 * (p2 / 0.7)) : (1.1 - 0.1 * ((p2 - 0.7) / 0.3));
+        }
+      }
       g.beginPath();
-      g.moveTo(cx - d, cy - d);
-      g.lineTo(cx + d, cy + d);
-      g.moveTo(cx + d, cy - d);
-      g.lineTo(cx - d, cy + d);
-      g.stroke();
+      g.arc(cx, cy, Math.max(1.6, rad * 0.37 * sc2), 0, Math.PI * 2);
+      g.fillStyle = T.vermilion;
+      g.fill();
     }
 
     /* 献计：金色虚线圈 */
