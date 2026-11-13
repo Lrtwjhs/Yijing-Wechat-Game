@@ -389,6 +389,55 @@ function who(ctx, cx, y, name) {
 }
 
 /* 页脚：诗句 → 作者印(11+28) → 版本(9+行) → 底留白 30 */
+/* 落款定位：对自 App 版 .home-foot / .side-foot / .game-foot 的 margin-top:auto
+     —— 内容不足一屏时贴住屏幕底，内容超出则跟在内容之后。
+   contentEnd 为内容末行下缘（不含落款），返回诗句行顶、印顶、版本行顶。
+   padTop 对应 padding-top（.home-foot 为 34），padBottom 默认 30，
+   verGap 为印到版本行的间距（.game-foot .verline 收窄到 5）。 */
+const FOOT_LINE_BOX = 12.5 * 1.4;   /* 诗句行盒 17.5 */
+const FOOT_SEAL_GAP = 11;           /* 诗句到印 */
+const FOOT_SEAL = 28;               /* 印边长 */
+const FOOT_VER_BOX = 9 * 1.4;       /* 版本行盒 12.6 */
+
+function footPin(contentEnd, H, safeBottom, opt) {
+  opt = opt || {};
+  const padTop = opt.padTop != null ? opt.padTop : 34;
+  const padBottom = opt.padBottom != null ? opt.padBottom : 30;
+  const verGap = opt.verGap != null ? opt.verGap : 9;
+  const blockH = FOOT_LINE_BOX + FOOT_SEAL_GAP + FOOT_SEAL + verGap + FOOT_VER_BOX;
+
+  const pinTop = H - (safeBottom || 0) - padBottom - blockH;
+  const lineTop = Math.max(contentEnd + padTop, pinTop);
+  return {
+    lineTop: lineTop,
+    sealTop: lineTop + FOOT_LINE_BOX + FOOT_SEAL_GAP,
+    verTop: lineTop + blockH - FOOT_VER_BOX,
+    blockH: blockH,
+    bottom: lineTop + blockH + padBottom
+  };
+}
+
+/* 整块落款含归返钮时的高度（执子页 .side-foot：28 + 钮 46 + 18 + 落款 + 30） */
+const SIDE_BTN = 46;
+const SIDE_BTN_GAP = 18;
+const SIDE_PAD_TOP = 28;
+
+function sidePin(contentEnd, H, safeBottom, opt) {
+  opt = opt || {};
+  const f = footPin(0, H, safeBottom, opt);
+  const padBottom = opt.padBottom != null ? opt.padBottom : 30;
+  const pinTop = H - (safeBottom || 0) - padBottom - f.blockH;
+  const lineTop = Math.max(contentEnd + SIDE_PAD_TOP + SIDE_BTN + SIDE_BTN_GAP, pinTop);
+  return {
+    btnTop: lineTop - SIDE_BTN_GAP - SIDE_BTN,
+    lineTop: lineTop,
+    sealTop: lineTop + FOOT_LINE_BOX + FOOT_SEAL_GAP,
+    verTop: lineTop + f.blockH - FOOT_VER_BOX,
+    blockH: f.blockH,
+    bottom: lineTop + f.blockH + padBottom
+  };
+}
+
 function foot(ctx, W, top, opt) {
   opt = opt || {};
   const poem = opt.poem || '人生如逆旅 · 我亦是行人';
@@ -455,5 +504,7 @@ module.exports = {
   levelSeal: levelSeal,
   levelDots: levelDots,
   who: who,
-  foot: foot
+  foot: foot,
+  footPin: footPin,
+  sidePin: sidePin
 };

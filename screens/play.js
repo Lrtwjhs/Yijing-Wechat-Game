@@ -253,9 +253,12 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
   /* 落款区：版本行贴底，诗句与作者印自下往上排，归返钮在余下空间居中
      圆钮必须让出诗句行盒（上缘再退 4px），空间不足时贴紧而不重叠 */
   const footTop = ctrlY + ctrlH + 2;
-  const verY = mainBottom - 9 * 1.4;
-  const sealTop = verY - 5 - 28;
-  const lineY = sealTop - 11 - 17.5;
+  /* 落款与三页同一口径：版本行贴底（.game-foot 底距 26、印到版本行 5），
+     内容再高也不把落款顶出屏幕；归返钮在余下空间居中 */
+  const foot = P.footPin(ctrlY + ctrlH, H, safeBottom, { padTop: 2, padBottom: 26, verGap: 5 });
+  const lineY = foot.lineTop;
+  const sealTop = foot.sealTop;
+  const verY = foot.verTop;
   const btnRoom = Math.max(0, (lineY - 4) - footTop - 46);
   const btnCY = footTop + 23 + btnRoom * 0.5;
 
@@ -268,7 +271,7 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
     segs: segs, segY: capTop - segH + 2, segH: 24,
     board: { x: bx, y: by, w: bw, h: bh },
     btns: btns,
-    footTop: footTop, footH: footH,
+    footTop: footTop, footH: footH, foot: foot,
     btnCY: btnCY, lineY: lineY, sealTop: sealTop, verY: verY,
     btnUndo: btns[0],
     btnHint: btns[1],

@@ -34,7 +34,7 @@ Users.prototype._meta = function () {
   return GAME_NAMES[this.gameId] || { name: '对局', en: '' };
 };
 
-Users.prototype.layout = function (W, H, safeTop) {
+Users.prototype.layout = function (W, H, safeTop, safeBottom) {
   const head = { bottom: (safeTop || 0) + HEAD_H };
   const heroH = 24 + 32.2 + 12 + 17.5 + 26;
   let y = head.bottom;
@@ -59,16 +59,19 @@ Users.prototype.layout = function (W, H, safeTop) {
     contentY += r.h + (r.kind === 'sec' ? 0 : ROW_GAP);
   }
 
-  const contentH = contentY + 34 + 28 + 9 + 13 + 30;
+  /* 落款按 .home-foot 的 margin-top:auto 贴底：内容短于屏幕时钉在屏底 */
+  const foot = P.footPin(contentY, H, safeBottom, {});
+  const contentH = foot.bottom;
   const maxScroll = Math.max(0, contentH - H);
   return {
     W: W, H: H, head: head, heroTop: head.bottom, rows: rows,
-    contentY: y + heroH + 2, contentH: contentH, maxScroll: maxScroll
+    contentY: y + heroH + 2, contentH: contentH, foot: foot,
+    maxScroll: maxScroll
   };
 };
 
 Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
-  const L = this.layout(W, H, safeTop || 0);
+  const L = this.layout(W, H, safeTop || 0, safeBottom || 0);
   this.L = L;
   this.hits = [];
 
@@ -128,7 +131,7 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   }
 
   /* ---- 页脚 ---- */
-  P.foot(ctx, W, L.contentH - 30 - 13 - 9 - 28 - 11 - 17.5, {});
+  P.foot(ctx, W, L.foot.lineTop, { sealTop: L.foot.sealTop, verY: L.foot.verTop });
 
   ctx.restore();
 

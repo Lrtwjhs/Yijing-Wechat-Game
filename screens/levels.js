@@ -28,7 +28,7 @@ function Levels(app, gameId) {
   this.hits = [];
 }
 
-Levels.prototype.layout = function (W, H, safeTop) {
+Levels.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = (safeTop || 0) + HEAD_H;
   const heroH = 14 + 18.2 + 20;
   const whoH = Store.active() ? 12 + 20 : 0;
@@ -37,16 +37,19 @@ Levels.prototype.layout = function (W, H, safeTop) {
   const rows = LEVELS.map(function (lv, i) {
     return { lv: lv, y: listTop + i * (ROW_H + ROW_GAP), h: ROW_H };
   });
-  const contentH = listTop + LEVELS.length * (ROW_H + ROW_GAP) + 34 + 28 + 9 + 13 + 30;
+  const listEnd = listTop + LEVELS.length * (ROW_H + ROW_GAP);
+  /* 落款贴底，同 .home-foot 的 margin-top:auto */
+  const foot = P.footPin(listEnd, H, safeBottom, {});
+  const contentH = foot.bottom;
   return {
     W: W, H: H, headBottom: headBottom, heroTop: headBottom,
-    listTop: listTop, rows: rows, contentH: contentH,
+    listTop: listTop, rows: rows, contentH: contentH, foot: foot,
     maxScroll: Math.max(0, contentH - H)
   };
 };
 
-Levels.prototype.draw = function (ctx, W, H, safeTop) {
-  const L = this.layout(W, H, safeTop || 0);
+Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
+  const L = this.layout(W, H, safeTop || 0, safeBottom || 0);
   this.L = L;
   this.hits = [];
 
@@ -82,7 +85,10 @@ Levels.prototype.draw = function (ctx, W, H, safeTop) {
   }
 
   /* ---- 页脚 ---- */
-  P.foot(ctx, W, L.contentH - 30 - 13 - 9 - 28 - 11 - 17.5, { poem: '棋 境 无 涯 · 拾 级 而 上' });
+  P.foot(ctx, W, L.foot.lineTop, {
+    poem: '棋 境 无 涯 · 拾 级 而 上',
+    sealTop: L.foot.sealTop, verY: L.foot.verTop
+  });
 
   ctx.restore();
 };

@@ -22,7 +22,7 @@ function Sortition(app, gameId, levelN) {
   this.hits = [];
 }
 
-Sortition.prototype.layout = function (W, H, safeTop) {
+Sortition.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = (safeTop || 0) + HEAD_H;
   const heroH = 24 + 33 + 12 + 17.5 + 26;
   const whoH = Store.active() ? 12 + 20 - 16 : 0;
@@ -31,15 +31,18 @@ Sortition.prototype.layout = function (W, H, safeTop) {
   const rows = sides.map(function (s, i) {
     return { s: s, y: listTop + i * (ROW_H + ROW_GAP), h: ROW_H };
   });
-  const footTop = listTop + sides.length * (ROW_H + ROW_GAP) + 28;
+  /* 页脚整块（归返钮 + 诗句 + 印 + 版本行）按 .side-foot 的 margin-top:auto 贴底 */
+  const listEnd = listTop + sides.length * (ROW_H + ROW_GAP);
+  const foot = P.sidePin(listEnd, H, safeBottom, {});
   return {
     W: W, H: H, headBottom: headBottom, listTop: listTop,
-    rows: rows, footTop: footTop
+    rows: rows, foot: foot, footTop: foot.btnTop,
+    contentH: foot.bottom, maxScroll: Math.max(0, foot.bottom - H)
   };
 };
 
-Sortition.prototype.draw = function (ctx, W, H, safeTop) {
-  const L = this.layout(W, H, safeTop || 0);
+Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
+  const L = this.layout(W, H, safeTop || 0, safeBottom || 0);
   this.L = L;
   this.hits = [];
 
@@ -80,7 +83,10 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop) {
   this.hits.push({ type: 'home', x: BX - 23, y: L.footTop, w: 46, h: 46 });
 
   /* 圆钮下 18px 起诗句，再往下由公共页脚接作者印与版本 */
-  P.foot(ctx, W, L.footTop + 46 + 18, { poem: '棋 分 二 色 · 各 据 一 方' });
+  P.foot(ctx, W, L.foot.lineTop, {
+    poem: '棋 分 二 色 · 各 据 一 方',
+    sealTop: L.foot.sealTop, verY: L.foot.verTop
+  });
 };
 
 Sortition.prototype._row = function (ctx, W, r) {
