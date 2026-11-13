@@ -194,10 +194,18 @@ Play.prototype.boot = function () {
   this.pending = this.readSave();
   const ctx = this.makeCtx();
   this.ctx = ctx;
-  this.engine = this.mod.create({
-    ctx: ctx,
-    invalidate: function () { self.app.invalidate(); }
-  });
+  try {
+    this.engine = this.mod.create({
+      ctx: ctx,
+      invalidate: function () { self.app.invalidate(); }
+    });
+  } catch (e) {
+    /* 引擎起不来也别让整屏空着：照 App 版给一句，其余入口仍可退 */
+    this.engine = null;
+    this.tip = '模块加载失败';
+    Persona.attach({ levelN: this.levelN, mood: this.mood, gameId: this.gameId });
+    return;
+  }
   this.thinking = false;
   this.tip = this.tip || ('轮到' + this.you + '落子');
 
