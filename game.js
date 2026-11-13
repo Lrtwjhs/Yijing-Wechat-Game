@@ -62,12 +62,13 @@ const app = {
     dirty = true;
   },
   openGame: function (id) {
-    if (id === 'gomoku') {
-      stack.push(new Play(app));
-      dirty = true;
-    } else {
+    const p = new Play(app, id);
+    if (!p.engine) {
       app.toast('该棋种迁移中');
+      return;
     }
+    stack.push(p);
+    dirty = true;
   },
   back: function () {
     if (stack.length > 1) stack.pop();
