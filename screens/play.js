@@ -9,7 +9,9 @@ const Rank = require('../engine/rank.js');
 const GAMES = {
   gomoku: require('../engine/gomoku.js'),
   reversi: require('../engine/reversi.js'),
-  go: require('../engine/go.js')
+  go: require('../engine/go.js'),
+  xiangqi: require('../engine/xiangqi.js'),
+  chess: require('../engine/chess.js')
 };
 
 const SAVE_PREFIX = 'yj_save_v1_';
