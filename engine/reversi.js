@@ -1066,6 +1066,9 @@ const Game = (function () {
         g.fillRect(0, 0, VB, VB);
       }
 
+      /* 盘缘顶部 1px 高光：对自 .rv-board 的 inset 0 1px 0 rgba(255,255,255,.08) */
+      T.boardEdge(g, 0, 0, VB, VB, 14 / S, { hi: 'rgba(255,255,255,.08)' });
+
       /* 格线 */
       g.strokeStyle = 'rgba(255,255,255,.14)';
       g.lineWidth = 2;

@@ -225,6 +225,59 @@ api.sheen = function (ctx, x, y, w, h, r, opt) {
   return true;
 };
 
+/* 盘缘：对自各棋 .xx-board 的 box-shadow。
+   opt.inset 为四边内阴影（象棋 inset 0 0 18px rgba(58,42,24,.20)），
+   opt.hi 为顶部 1px 高光（国象 inset 0 1px 0 rgba(255,255,255,.35)）。
+   都压在底色与釉光之上、格线与棋子之下，与 CSS 的绘制层级一致。 */
+api.boardEdge = function (ctx, x, y, w, h, r, opt) {
+  opt = opt || {};
+  if (!opt.inset && !opt.hi) return false;
+
+  const rr = Math.min(r || 0, w * 0.5, h * 0.5);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.arcTo(x + w, y, x + w, y + rr, rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+  ctx.lineTo(x + rr, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rr, rr);
+  ctx.lineTo(x, y + rr);
+  ctx.arcTo(x, y, x + rr, y, rr);
+  ctx.closePath();
+  ctx.clip();
+
+  if (opt.hi) {
+    ctx.fillStyle = opt.hi;
+    ctx.fillRect(x, y, w, 1);
+  }
+
+  if (opt.inset) {
+    const c = opt.inset.color;
+    const b = opt.inset.blur;
+    const clear = 'rgba(0,0,0,0)';
+    let g = ctx.createLinearGradient(0, y, 0, y + b);
+    g.addColorStop(0, c); g.addColorStop(1, clear);
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, b);
+
+    g = ctx.createLinearGradient(0, y + h, 0, y + h - b);
+    g.addColorStop(0, c); g.addColorStop(1, clear);
+    ctx.fillStyle = g; ctx.fillRect(x, y + h - b, w, b);
+
+    g = ctx.createLinearGradient(x, 0, x + b, 0);
+    g.addColorStop(0, c); g.addColorStop(1, clear);
+    ctx.fillStyle = g; ctx.fillRect(x, y, b, h);
+
+    g = ctx.createLinearGradient(x + w, 0, x + w - b, 0);
+    g.addColorStop(0, c); g.addColorStop(1, clear);
+    ctx.fillStyle = g; ctx.fillRect(x + w - b, y, b, h);
+  }
+
+  ctx.restore();
+  return true;
+};
+
 api.set = function (id) {
   const th = byId(id);
   if (!th) return false;

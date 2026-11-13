@@ -1493,6 +1493,7 @@ const Game = (function () {
 
       /* 素白／天青：方格之上、棋子之下叠一层极淡的径向内光 */
       T.sheen(g, 0, 0, VW, VH, 12, { cy: 0.44 });
+      T.boardEdge(g, 0, 0, VW, VH, 12, { hi: 'rgba(255,255,255,.35)' });
 
       /* 棋盘外框 */
       g.strokeStyle = T.xqLine;
