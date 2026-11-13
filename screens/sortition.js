@@ -8,6 +8,7 @@ const P = require('../core/page.js');
 const Store = require('../core/store.js');
 const Games = require('../core/games.js');
 const Sound = require('../core/sound.js');
+const Confirm = require('../core/confirm.js');
 
 const PADX = 18;
 const ROW_H = 92;
@@ -21,6 +22,7 @@ function Sortition(app, gameId, levelN) {
   this.gameId = gameId;
   this.levelN = levelN | 0 || 3;
   this.hits = [];
+  this.confirm = new Confirm();
 }
 
 Sortition.prototype.layout = function (W, H, safeTop, safeBottom) {
@@ -93,6 +95,8 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     poem: '棋 分 二 色 · 各 据 一 方',
     sealTop: L.foot.sealTop, verY: L.foot.verTop
   });
+
+  this.confirm.draw(ctx, W, H);
 };
 
 Sortition.prototype._row = function (ctx, W, r) {
@@ -132,13 +136,27 @@ Sortition.prototype._row = function (ctx, W, r) {
 };
 
 Sortition.prototype.onTap = function (x, y) {
+  /* 确认浮层压在最上层，先吃这一层 */
+  if (this.confirm.on()) { this.confirm.tap(x, y); this.app.invalidate(); return; }
   for (let i = 0; i < this.hits.length; i++) {
     const h = this.hits[i];
     if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
     if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
     if (h.type === 'persona') { P.togglePersona(this.app); return; }
-    if (h.type === 'home') { this.app.home(); return; }
+    if (h.type === 'home') {
+      /* 同 App 版：归返大厅先问一句，免得误触丢掉选好的档位与执子 */
+      const self = this;
+      this.confirm.open({
+        title: '离开执子',
+        msg: '正在选择执子，确认要归返大厅？',
+        okText: '确认',
+        cancelText: '取消',
+        onOk: function () { self.app.home(); }
+      });
+      this.app.invalidate();
+      return;
+    }
     if (h.type === 'side') { this.app.openPlay(this.gameId, this.levelN, h.side); return; }
   }
 };
