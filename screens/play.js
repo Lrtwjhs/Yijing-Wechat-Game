@@ -25,6 +25,7 @@ function Play(app, gameId, opts) {
   this.L = null;
   this.tip = '';
   this.over = null;        /* { title, sub, result } */
+  this.overBorn = 0;       /* 结算卡入场动效起点 */
   this.askBox = null;      /* { title, msg, okText, onOk, cancelText } */
   this.mood = { m: 0, s: null, still: 0, play: 2 };
   /* 礼数：每局各类三次，同类再次发起须过冷却（短局 30 秒、长局 60 秒，同 App 版） */
@@ -136,6 +137,7 @@ Play.prototype.makeCtx = function () {
       self.app.invalidate();
     },
     gameOver: function (title, sub, result, why) {
+      self.overBorn = Date.now();     /* 结算卡入场动效起点 */
       self.over = {
         title: title, sub: sub, result: result, why: why,
         line: pickLine(result === 'win' ? WIN_LINES : (result === 'draw' ? DRAW_LINES : LOSE_LINES))
@@ -149,7 +151,15 @@ Play.prototype.makeCtx = function () {
       self.clearSave();
       self.thinkStop();          /* 结算一出，长考与陪话都立刻收 */
       self.waitStop();
-      self.speak(Persona.bye(result));
+      /* 终局一句：等结算卡落定后再说，不与胜败文案抢注意力（同 App 版 900ms）。
+         挂 sayTimer 上，出栈时一并取消。 */
+      const bye = Persona.bye(result);
+      if (bye) {
+        self.sayTimer = setTimeout(function () {
+          self.sayTimer = null;
+          self.speak(bye);
+        }, 900);
+      }
       self.app.invalidate();
     },
     note: function (text, ms) {
@@ -908,6 +918,21 @@ Play.prototype.drawOver = function (ctx, W, H) {
   const cy = (H - ch) * 0.5;
 
   /* 卡片：胜局多一圈金色描边 */
+  /* 胜局卡片身后一圈金色辉光：2.6 秒淡入并停在半透明（同 App 版 .rcard.win::before） */
+  if (o.result === 'win') {
+    const gt = Math.max(0, (Date.now() - this.overBorn) / 1000 - 0.18);
+    const gp = Math.min(1, gt / 2.6);
+    if (gp > 0) {
+      const ga = gp < 0.42 ? gp / 0.42 : (1 - (gp - 0.42) / 0.58 * 0.5);
+      const gr = Math.max(cw, ch) * (0.55 + 0.45 * Math.min(1, gp / 0.42));
+      const grd = ctx.createRadialGradient(W * 0.5, cy + ch * 0.5, 0, W * 0.5, cy + ch * 0.5, gr);
+      grd.addColorStop(0, 'rgba(184,147,74,' + (0.17 * ga).toFixed(3) + ')');
+      grd.addColorStop(0.62, 'rgba(184,147,74,0)');
+      grd.addColorStop(1, 'rgba(184,147,74,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(W * 0.5 - gr, cy + ch * 0.5 - gr, gr * 2, gr * 2);
+    }
+  }
   ctx.save();
   ctx.shadowColor = 'rgba(36,32,26,.22)';
   ctx.shadowBlur = 44;
@@ -916,13 +941,53 @@ Play.prototype.drawOver = function (ctx, W, H) {
   ctx.restore();
   if (o.result === 'win') UI.strokeRoundRect(ctx, cx, cy, cw, ch, 22, T.goldLine, 1);
 
-  /* 印章 */
+  /* 印章：对 App 版 stampIn 0.52s 的缩放与转角曲线 ——
+     量起手大一号（1.8、-11°），先收过头到 0.93，再略回弹 1.035，落定 1 与 -4°。 */
   const sx = W * 0.5;
   const scy = cy + padTop + stampD * 0.5;
   const txt = o.result === 'win' ? '胜' : (o.result === 'lose' ? '惜' : '和');
+
+  const st = Math.max(0, Date.now() - this.overBorn - 50) / 520;   /* 0.05s 后起 */
+  const SEG = [
+    { t: 0.00, s: 1.8,  r: -11,  a: 0 },
+    { t: 0.55, s: 0.93, r: -2.6, a: 1 },
+    { t: 0.78, s: 1.035, r: -4.6, a: 1 },
+    { t: 1.00, s: 1,    r: -4,   a: 1 }
+  ];
+  let stS = SEG[0].s, stR = SEG[0].r, stA = SEG[0].a;
+  for (let i = 0; i < SEG.length - 1; i++) {
+    const p0 = SEG[i], p1 = SEG[i + 1];
+    if (st >= p0.t && st <= p1.t) {
+      const u = (st - p0.t) / (p1.t - p0.t);
+      stS = p0.s + (p1.s - p0.s) * u;
+      stR = p0.r + (p1.r - p0.r) * u;
+      stA = p0.a + (p1.a - p0.a) * u;
+      break;
+    }
+    if (st > p1.t) { stS = p1.s; stR = p1.r; stA = p1.a; }
+  }
+
+  /* 光晕两圈：0.36s 起、各 1 秒，从 0.7 倍散到 1.95 倍并淡出 */
+  const haloColor = o.result === 'win' ? T.seal : (o.result === 'lose' ? T.ink2 : T.jade);
+  for (let k = 0; k < 2; k++) {
+    const hp = (Date.now() - this.overBorn) / 1000 - (0.36 + k * 1.0);
+    if (hp <= 0 || hp >= 1) continue;
+    const hr = stampD * 0.5 * (0.7 + 1.25 * hp);
+    ctx.save();
+    ctx.globalAlpha = 0.55 * (1 - hp) * stA;
+    ctx.strokeStyle = haloColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(sx, scy, hr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.save();
+  ctx.globalAlpha = stA;
   ctx.translate(sx, scy);
-  ctx.rotate(-4 * Math.PI / 180);
+  ctx.rotate(stR * Math.PI / 180);
+  ctx.scale(stS, stS);
   if (o.result === 'win') {
     ctx.shadowColor = T.accentGlow || 'rgba(176,58,46,.34)';
     ctx.shadowBlur = 26;
@@ -1619,6 +1684,8 @@ function sideWord(name) {
 /* 思考中的三点是逐帧动画，需主循环持续重绘 */
 Play.prototype.animating = function () {
   if (this.thinking) return true;
+  /* 结算卡印章入场 + 两圈光晕 + 胜局辉光，约 2.9 秒内持续重绘 */
+  if (this.over && !this.over.hidden && Date.now() < this.overBorn + 2900) return true;
   /* 气泡淡入淡出与展示期间需要持续重绘 */
   if (this.say && Date.now() < this.say.born + this.say.dur + SAY_FADE) return true;
   return false;
