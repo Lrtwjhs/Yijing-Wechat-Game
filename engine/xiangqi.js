@@ -1428,15 +1428,16 @@ const Game = (function () {
       }
       g.globalAlpha = 1;
 
-      /* 楚河漢界 */
+      /* 楚河漢界：font-size 23 / 字距 9 / opacity .72，与 App 版 SVG 的
+         letter-spacing="9" 同观感；measureSpaced 不含末字后的那一个字距，
+         故锚点直接用 px(2)、px(6) 即为墨迹正中，无需像 SVG 那样补 4.5 */
       var riverY = PAD_Y + CELL * 4.5 + 9;
       g.font = '23px ' + T.SERIF;
       g.fillStyle = XQLINE;
       g.globalAlpha = 0.72;
-      g.textAlign = 'center';
       g.textBaseline = 'alphabetic';
-      g.fillText('楚 河', px(2), riverY);
-      g.fillText('漢 界', px(6), riverY);
+      UI.drawSpacedText(g, '楚 河', px(2), riverY, 9, 'center');
+      UI.drawSpacedText(g, '漢 界', px(6), riverY, 9, 'center');
       g.globalAlpha = 1;
       g.textAlign = 'left';
     }
