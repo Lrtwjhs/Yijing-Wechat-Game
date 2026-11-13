@@ -37,6 +37,12 @@ function Play(app, gameId, opts) {
   this.keySaid = false;
   this.lastFlatAt = 0;
   this.thinkTimer = null;
+  this.thinkOn = false;
+  this.thinkSent = 0;
+  this.waitTimer = null;
+  this.waitOn = false;
+  this.waitSent = 0;
+  this.waitMv = -1;
   this.engine = null;
 
   if (!this.mod) return;
@@ -92,6 +98,8 @@ Play.prototype.makeCtx = function () {
     },
     status: function (t) {
       self.tip = String(t == null ? '' : t);
+      /* 文案里出现「轮到你」即玩家回合：起玩家长考计时，其余文案一律收声 */
+      self.waitRun(self.tip.indexOf('轮到你') >= 0);
       self.app.invalidate();
     },
     gameOver: function (title, sub, result, why) {
@@ -100,6 +108,8 @@ Play.prototype.makeCtx = function () {
         line: pickLine(result === 'win' ? WIN_LINES : (result === 'draw' ? DRAW_LINES : LOSE_LINES))
       };
       self.clearSave();
+      self.thinkStop();          /* 结算一出，长考与陪话都立刻收 */
+      self.waitStop();
       self.speak(Persona.bye(result));
       self.app.invalidate();
     },
@@ -119,6 +129,7 @@ Play.prototype.makeCtx = function () {
        与 App 版 shell.js 的 tap 同义——既出声，也落盘存档 */
     tap: function (kind) {
       if (kind === 'place' || kind === 'win' || kind === 'lose') Sound.play(kind);
+      if (kind === 'place') self.waitStop();   /* 玩家一落子就不再陪话 */
       self.saveNow();
     },
     save: function () {
@@ -1064,7 +1075,8 @@ Play.prototype.doOffer = function (kind) {
 Play.prototype.destroy = function () {
   if (this.sayTicker) { clearInterval(this.sayTicker); this.sayTicker = null; }
   if (this.sayTimer) { clearTimeout(this.sayTimer); this.sayTimer = null; }
-  if (this.thinkTimer) { clearTimeout(this.thinkTimer); this.thinkTimer = null; }
+  this.thinkStop();
+  this.waitStop();
   try { Persona.detach(); } catch (e) {}
   try {
     if (this.engine && this.engine.destroy) this.engine.destroy();
@@ -1132,16 +1144,76 @@ Play.prototype.togglePersona = function () {
   setTimeout(function () { self.speak(Persona.awake()); }, 1000);
 };
 
-/* 长考：AI 单次思考超过 3 秒才开口，免得把「在算」当卡顿 */
+/* 长考：AI 单次思考超过 3 秒才开口，免得把「在算」当成卡顿。
+   节奏同 App 版 shell.js：首发 3 秒 → 再隔 6.5 秒（±20% 抖动）→ 单回合至多两句；
+   一落子（thinking(false)）立刻收声，故 5 秒内算完的回合只会说一句。 */
+const THINK_FIRST = 3000, THINK_GAP = 6500, THINK_MAX = 2;
+
+Play.prototype.thinkStop = function () {
+  if (this.thinkTimer) { clearTimeout(this.thinkTimer); this.thinkTimer = null; }
+  this.thinkOn = false;
+};
 Play.prototype.armThink = function (on) {
   const self = this;
-  if (this.thinkTimer) { clearTimeout(this.thinkTimer); this.thinkTimer = null; }
+  this.thinkStop();
   if (!on || !Persona.isOn()) return;
+  this.thinkOn = true;
+  this.thinkSent = 0;
+  this.thinkArm(THINK_FIRST);
+};
+Play.prototype.thinkArm = function (delay) {
+  const self = this;
   this.thinkTimer = setTimeout(function () {
     self.thinkTimer = null;
-    if (!self.thinking || self.over) return;
-    self.speak(Persona.think());
-  }, 3000);
+    if (!self.thinkOn || self.over) return;
+    const q = Persona.think();
+    if (q) self.speak(q);
+    self.thinkSent++;
+    if (self.thinkSent < THINK_MAX) self.thinkArm(THINK_GAP * (0.8 + Math.random() * 0.4));
+  }, delay);
+};
+
+/* 玩家长考：轮到玩家后迟迟不落子，AI 才开口陪一句，绝不催。
+   节奏按档位分（入微起话早、至多三句；大乘沉得住、最多一句），与 App 版同表。
+   泡泡正在说别的就让开一次不计数；玩家一落子、轮到 AI、结算都立刻收声。 */
+const IDLE_PACE = {
+  1: { first: 25000, gap: 45000, max: 3 },
+  2: { first: 30000, gap: 60000, max: 3 },
+  3: { first: 45000, gap: 90000, max: 2 },
+  4: { first: 60000, gap: 120000, max: 2 },
+  5: { first: 90000, gap: 180000, max: 1 }
+};
+
+Play.prototype.waitStop = function () {
+  if (this.waitTimer) { clearTimeout(this.waitTimer); this.waitTimer = null; }
+  this.waitOn = false;
+  this.waitSent = 0;
+};
+Play.prototype.waitArm = function (delay) {
+  const self = this;
+  this.waitTimer = setTimeout(function () {
+    self.waitTimer = null;
+    if (!self.waitOn || self.over) return;
+    const s = self.say;
+    if (s && Date.now() < s.born + s.dur + SAY_FADE) { self.waitArm(4000); return; }
+    const q = Persona.wait();
+    if (q) self.speak(q);
+    self.waitSent++;
+    const p = IDLE_PACE[self.levelN | 0] || IDLE_PACE[3];
+    if (self.waitSent < p.max) self.waitArm(p.gap * (0.85 + Math.random() * 0.3));
+  }, delay);
+};
+/* 同一回合（手数未变）重复上报不重置计时，免得把首句一再往后推 */
+Play.prototype.waitRun = function (on) {
+  if (!on || !Persona.isOn()) { this.waitStop(); this.waitMv = -1; return; }
+  let mv = 0;
+  try { mv = (this.engine && this.engine.moves) ? this.engine.moves() : 0; } catch (e) { mv = 0; }
+  if (this.waitOn && this.waitMv === mv) return;
+  this.waitStop();
+  this.waitMv = mv;
+  this.waitOn = true;
+  const p = IDLE_PACE[this.levelN | 0] || IDLE_PACE[3];
+  this.waitArm(p.first * (0.9 + Math.random() * 0.2));
 };
 
 Play.prototype.drawSay = function (ctx, W, L) {
