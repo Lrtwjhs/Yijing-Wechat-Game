@@ -7,7 +7,8 @@ const UI = require('../core/ui.js');
 const Rank = require('../engine/rank.js');
 
 const GAMES = {
-  gomoku: require('../engine/gomoku.js')
+  gomoku: require('../engine/gomoku.js'),
+  reversi: require('../engine/reversi.js')
 };
 
 const SAVE_PREFIX = 'yj_save_v1_';
