@@ -4,6 +4,8 @@
 
 const T = require('../theme.js');
 const UI = require('../core/ui.js');
+const P = require('../core/page.js');
+const Sound = require('../core/sound.js');
 const Rank = require('../engine/rank.js');
 const GAMES = require('../core/games.js').GAMES;
 
@@ -22,6 +24,9 @@ function Play(app, gameId, opts) {
   this.over = null;        /* { title, sub, result } */
   this.askBox = null;      /* { title, msg, okText, onOk, cancelText } */
   this.mood = { m: 0, s: null, still: 0, play: 2 };
+  /* 礼数：每局各类三次，同类再次发起须过冷却（短局 30 秒、长局 60 秒，同 App 版） */
+  this.offerLeft = { resign: 3, draw: 3, surrender: 3 };
+  this.offerLast = { resign: 0, draw: 0, surrender: 0 };
   this.engine = null;
 
   if (!this.mod) return;
@@ -38,6 +43,21 @@ function Play(app, gameId, opts) {
 
   this.boot();
 }
+
+/* 礼数冷却秒数：五子棋与黑白棋 30 秒，围棋/象棋/国际象棋 60 秒 */
+Play.prototype.offerCool = function () {
+  return (this.gameId === 'gomoku' || this.gameId === 'reversi') ? 30 : 60;
+};
+Play.prototype.offerWait = function (k) {
+  const last = this.offerLast[k] || 0;
+  if (!last) return 0;
+  const left = Math.ceil((last + this.offerCool() * 1000 - Date.now()) / 1000);
+  return left > 0 ? left : 0;
+};
+Play.prototype.resetOffers = function () {
+  this.offerLeft = { resign: 3, draw: 3, surrender: 3 };
+  this.offerLast = { resign: 0, draw: 0, surrender: 0 };
+};
 
 Play.prototype.saveKey = function () {
   return SAVE_PREFIX + this.gameId + '_' + this.side;
@@ -64,7 +84,10 @@ Play.prototype.makeCtx = function () {
       self.app.invalidate();
     },
     gameOver: function (title, sub, result, why) {
-      self.over = { title: title, sub: sub, result: result, why: why };
+      self.over = {
+        title: title, sub: sub, result: result, why: why,
+        line: pickLine(result === 'win' ? WIN_LINES : (result === 'draw' ? DRAW_LINES : LOSE_LINES))
+      };
       self.clearSave();
       self.app.invalidate();
     },
@@ -80,13 +103,17 @@ Play.prototype.makeCtx = function () {
         }
       } catch (e) {}
     },
-    tap: function () {
+    /* 棋种只在两种时机调它：落子（'place'）与终局（'win'/'lose'），
+       与 App 版 shell.js 的 tap 同义——既出声，也落盘存档 */
+    tap: function (kind) {
+      if (kind === 'place' || kind === 'win' || kind === 'lose') Sound.play(kind);
       self.saveNow();
     },
     save: function () {
       self.saveNow();
     },
     newGame: function () {
+      self.resetOffers();     /* 新的一局：余量给满、冷却归零 */
       self.clearSave();
       self.saveNow();
     },
@@ -143,68 +170,106 @@ Play.prototype.resume = function () {
   }
 };
 
-/* ---------- 布局 ---------- */
+/* ---------- 布局 ----------
+   照 App 版 .gmain 的竖向弹性分配：
+     顶栏（38 高）→ 状态区 flex:1 → 棋盘与控制条 flex:0 → 落款区 flex:1.32
+   状态区三等分（圆点上方 / 圆点与状态行之间 / 状态行下方），
+   故圆点恒居中于「顶栏底 ↔ 状态行顶」，落款区多分 32% 的高度。 */
 Play.prototype.layout = function (W, H, safeTop, safeBottom) {
   const padX = 16;
-  const barH = 50;
-  const capH = 30;
-  const statusH = 32;
-  const btnH = 52;
-  const top = safeTop + 8;
+  const headTop = (safeTop || 0) + 12;
+  const headH = 38;
+  const headBottom = headTop + headH + 12;
+  const mainBottom = H - (safeBottom || 0) - 26;
 
-  const colCount = this.mod.cols || 8;
-  const rowCount = this.mod.rows || 8;
+  /* 棋盘高宽比取引擎声明的逻辑画布（vb），没有则退回落子格数比。
+     象棋逻辑画布含外围留白，与 9:10 的格数比并不相同，按格数算会多留白。 */
+  const vb = this.mod.vb;
+  const k = vb ? vb.h / vb.w : (this.mod.rows || 8) / (this.mod.cols || 8);
 
-  const infoY = top + barH;
-  const statusY = infoY + capH + 8;
+  const ctrlTopGap = 14;
+  const ctrlH = 44;
+  const captionH = 28;                      /* 棋盘上方信息行：18 高 + 下距 8 + 上距 2 */
+  /* 路数胶囊条（仅围棋）：胶囊 24 + 下距 10，置于信息行之上 */
+  const segs = (this.engine && this.engine.segments) ? this.engine.segments() : [];
+  const segH = segs.length ? 34 : 0;
+  const statusMin = 44;
+  /* 落款区实际内容高：归返钮 46 + 诗句 17.5 + 印上距 11 + 印 28 + 版本上距 5 + 版本 13 */
+  const footNeed = 46 + 17.5 + 11 + 28 + 5 + 13;
 
-  const availTop = statusY + statusH + 10;
-  const availBottom = H - safeBottom - btnH - 16;
-  const availH = Math.max(160, availBottom - availTop);
   const availW = W - padX * 2;
+  const avail = Math.max(0, mainBottom - headBottom);
 
-  /* 棋盘按格数比例定形：围棋/象棋非正方形，仍以「格」为单位换算 */
-  let bw, bh;
-  if (colCount === rowCount) {
-    const side = Math.min(availW, availH);
-    bw = side;
-    bh = side;
-  } else {
-    const cell = Math.min(availW / colCount, availH / rowCount);
-    bw = cell * colCount;
-    bh = cell * rowCount;
+  /* free（状态区＋落款区）的下限：状态区 ≥44、落款区容得下全部内容，按 flex 1:1.32 反推 */
+  const need = Math.max(statusMin * 2.32, footNeed * 2.32 / 1.32);
+
+  /* 棋盘宽：free = avail − (信息行 + bh + 控条) ≥ need，而 bh = bw × k，
+     故 bw ≤ (avail − 控条 − 信息行 − need) / k —— 除以高宽比，不是 1+k */
+  let bw = Math.min(availW, (avail - ctrlTopGap - ctrlH - captionH - segH - need) / k);
+  bw = Math.max(160, bw);
+  let bh = bw * k;
+  let ghostH = segH + captionH + bh + ctrlTopGap + ctrlH;
+
+  let free = avail - ghostH;
+  if (free < need) {
+    bw = Math.max(150, (avail - ctrlTopGap - ctrlH - captionH - segH - need) / k);
+    bh = bw * k;
+    ghostH = segH + captionH + bh + ctrlTopGap + ctrlH;
+    free = Math.max(0, avail - ghostH);
   }
+
+  const statusH = Math.max(statusMin, free / 2.32);
+  const footH = Math.max(0, free - statusH);
+
   const bx = (W - bw) * 0.5;
-  const by = availTop + (availH - bh) * 0.5;
+  const capTop = headBottom + statusH + segH;
+  const by = capTop + captionH;
 
-  const btnY = H - safeBottom - btnH - 14;
-  const btnGap = 8;
+  /* 状态区：圆点(14) + 状态行(19) 之外的三段等分留白 */
+  const dotsH = 14;
+  const lineH = 19;
+  const inner = Math.max(0, statusH - dotsH - lineH);
+  const gap = inner / 3;
+  const dotsCY = headBottom + gap + dotsH * 0.5;
+  const statusBase = headBottom + gap * 2 + dotsH + lineH * 0.78;
 
-  /* 按钮由棋种提供：围棋有「停一手 / 更多」，其余四种是「悔棋 / 提示 / 重开 / 礼数」 */
+  /* 控制条 */
   const defs = this.getBtns();
   const n = defs.length || 4;
-  const btnW = (W - padX * 2 - btnGap * (n - 1)) / n;
-
+  const btnGap = 9;
+  const ctrlY = by + bh + ctrlTopGap;
+  const btnW = (availW - btnGap * (n - 1)) / n;
   const btns = [];
   for (let i = 0; i < n; i++) {
     btns.push({
-      x: padX + i * (btnW + btnGap), y: btnY, w: btnW, h: btnH,
+      x: padX + i * (btnW + btnGap), y: ctrlY, w: btnW, h: ctrlH,
       id: defs[i] ? defs[i].id : '',
       label: defs[i] ? defs[i].label : '',
-      on: defs[i] ? !!defs[i].on : false
+      on: defs[i] ? !!defs[i].on : false,
+      pill: defs[i] ? !!defs[i].pill : false
     });
   }
 
+  /* 落款区：版本行贴底，诗句与作者印自下往上排，归返钮在余下空间居中
+     圆钮必须让出诗句行盒（上缘再退 4px），空间不足时贴紧而不重叠 */
+  const footTop = ctrlY + ctrlH + 2;
+  const verY = mainBottom - 9 * 1.4;
+  const sealTop = verY - 5 - 28;
+  const lineY = sealTop - 11 - 17.5;
+  const btnRoom = Math.max(0, (lineY - 4) - footTop - 46);
+  const btnCY = footTop + 23 + btnRoom * 0.5;
+
   this.L = {
     W: W, H: H,
-    barH: barH, top: top,
-    back: { x: padX, y: top, w: 44, h: barH },
-    title: { x: W * 0.5, y: top + barH * 0.5 },
-    level: { x: W - padX - 96, y: top, w: 96, h: barH },
-    infoY: infoY + 20,
-    statusY: statusY + 20,
+    headTop: headTop, headBottom: headBottom,
+    dotsCY: dotsCY, dotsX: W * 0.5 - (14 * 5 + 11 * 4) * 0.5,
+    statusBase: statusBase, statusY: statusBase,
+    caption: { x: padX + 2, y: capTop + 2 + 14, w: availW - 4 },
+    segs: segs, segY: capTop - segH + 2, segH: 24,
     board: { x: bx, y: by, w: bw, h: bh },
     btns: btns,
+    footTop: footTop, footH: footH,
+    btnCY: btnCY, lineY: lineY, sealTop: sealTop, verY: verY,
     btnUndo: btns[0],
     btnHint: btns[1],
     btnRe: btns[2],
@@ -232,281 +297,601 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.fillStyle = T.paper;
   ctx.fillRect(0, 0, W, H);
 
-  /* 顶栏：返回箭头 */
-  ctx.strokeStyle = T.ink;
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const bx = L.back.x + 8;
-  const byc = L.back.y + L.back.h * 0.5;
-  ctx.beginPath();
-  ctx.moveTo(bx + 10, byc - 8);
-  ctx.lineTo(bx, byc);
-  ctx.lineTo(bx + 10, byc + 8);
-  ctx.stroke();
+  const hits = [];
+  this.hits = hits;
 
-  /* 顶栏：棋名 */
-  ctx.font = T.title(21, 400);
-  ctx.fillStyle = T.ink;
-  ctx.textAlign = 'center';
-  ctx.fillText(this.mod.name, L.title.x, L.title.y + 7);
-  ctx.textAlign = 'left';
+  /* ---- 顶栏：返回 + 棋名 + 档位胶囊 + 音效 + 礼数 ---- */
+  const hd = P.head(ctx, W, safeTop || 0, {
+    title: this.mod.name,
+    pill: Rank.nameOf(this.levelN) + '境',
+    btns: [
+      { type: 'snd', off: Sound.isMuted() },
+      { type: 'offer', off: !!this.over }
+    ]
+  });
+  hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  for (let i = 0; i < hd.btns.length; i++) {
+    hits.push({ type: hd.btns[i].type, x: hd.btns[i].x, y: hd.btns[i].y, w: hd.btns[i].w, h: hd.btns[i].h });
+  }
 
-  /* 顶栏：难度（点击循环切档） */
-  ctx.font = T.serif(14, 400);
+  /* ---- 状态区：主题圆点（上三分之一留白处） ---- */
+  this._themeDots(ctx, L, hits);
+
+  /* ---- 状态行 ---- */
+  const tip = this.over ? (this.over.title || '') : (this.tip || '');
+  ctx.font = T.serif(13.5, 400);
   ctx.fillStyle = T.ink2;
-  ctx.textAlign = 'right';
-  ctx.fillText(Rank.nameOf(this.levelN) + ' ›', W - 16, L.title.y + 5);
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'center';
+  const tw = UI.measureSpaced ? UI.measureSpaced(ctx, tip, 1) : ctx.measureText(tip).width;
+  ctx.fillText(tip, W * 0.5, L.statusBase);
 
-  /* 信息条：我方 · 中段 · 对手 */
-  ctx.font = T.serif(13, 400);
-  ctx.fillStyle = T.ink;
-  ctx.fillText(this.sideName + ' · 你', 16, L.infoY);
-  if (this.engine && this.engine.hud) {
-    const hud = this.engine.hud();
-    if (hud) {
+  /* 思考中：文字右侧三颗 5px 点，逐颗上浮 */
+  if (this.thinking) {
+    const ph = (Date.now() % 1000) / 1000;
+    for (let i = 0; i < 3; i++) {
+      const p = (ph + i * 0.16) % 1;
+      const lift = Math.sin(p * Math.PI) * 3;
+      ctx.beginPath();
+      ctx.arc(W * 0.5 + tw * 0.5 + 9 + i * 9, L.statusBase - 5 - lift, 2.5, 0, Math.PI * 2);
       ctx.fillStyle = T.ink2;
-      ctx.textAlign = 'center';
-      ctx.fillText(hud, W * 0.5, L.infoY);
-      ctx.textAlign = 'left';
+      ctx.globalAlpha = 0.25 + 0.75 * Math.abs(Math.sin(p * Math.PI));
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
   }
-  ctx.fillStyle = this.thinking ? T.gold : T.ink2;
-  ctx.textAlign = 'right';
-  ctx.fillText('AI · ' + Rank.nameOf(this.levelN), W - 16, L.infoY);
   ctx.textAlign = 'left';
 
-  /* 棋盘 */
-  if (this.engine) this.engine.draw(ctx, L.board);
-
-  /* 状态行 */
-  ctx.font = T.serif(13, 400);
-  ctx.fillStyle = this.thinking ? T.ink2 : T.ink;
-  ctx.textAlign = 'center';
-  ctx.fillText(this.tip || '', W * 0.5, L.statusY);
-  ctx.textAlign = 'left';
-
-  /* 底部按钮 */
-  for (let i = 0; i < L.btns.length; i++) {
-    this.drawBtn(ctx, L.btns[i], L.btns[i].label, L.btns[i].on);
+  /* ---- 路数胶囊条（围棋）：居中一排，按 App 版 .ctrl-bar.seg ---- */
+  if (L.segs.length) {
+    ctx.font = T.sans(12, 400);
+    const padX2 = 15;
+    const gap2 = 7;
+    const ws = [];
+    let total = 0;
+    for (let i = 0; i < L.segs.length; i++) {
+      const w = UI.measureSpaced(ctx, L.segs[i].label, 1) + padX2 * 2;
+      ws.push(w);
+      total += w + (i ? gap2 : 0);
+    }
+    let sx = (W - total) * 0.5;
+    for (let i = 0; i < L.segs.length; i++) {
+      const sg = L.segs[i];
+      const r = { x: sx, y: L.segY, w: ws[i], h: L.segH };
+      if (sg.on) {
+        UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, r.h * 0.5, T.card);
+        UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, r.h * 0.5, T.accentLine, 1);
+        ctx.fillStyle = T.accent;
+      } else {
+        UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, r.h * 0.5, T.line, 1);
+        ctx.fillStyle = T.ink2;
+      }
+      UI.drawSpacedText(ctx, sg.label, r.x + r.w * 0.5, r.y + r.h * 0.5 + 4.5, 1, 'center');
+      hits.push({ type: 'seg', id: sg.id, x: r.x, y: r.y, w: r.w, h: r.h });
+      sx += ws[i] + gap2;
+    }
   }
 
-  /* 浮层 */
-  if (this.askBox) this.drawAsk(ctx, W, H);
-  if (this.over) this.drawOver(ctx, W, H);
+  /* ---- 棋盘上方信息行：黑方·你 / 第 N 手 / 白方·AI ---- */
+  const cap = L.caption;
+  const sideId = this.side;
+  const otherSide = (this.mod.sides || []).filter(function (s) { return s.id !== sideId; })[0];
+  const meW = sideWord(this.sideName);
+  const oppW = otherSide ? sideWord(otherSide.name) : '对方';
+  const capL = meW + ' · ' + '你';
+  const capR = oppW + ' · AI';
+  const capM = (this.engine && this.engine.hud) ? this.engine.hud() : '';
+
+  ctx.font = T.sans(12, 400);
+  ctx.fillStyle = T.ink2;
+
+  /* 中段是较量数据，居中且永不省略；两侧让位。左槽超宽时按字裁切、
+     自绘三点（原生省略号字形随字体漂移，App 版也是自绘的） */
+  const midW = capM ? UI.measureSpaced(ctx, capM, 1) : 0;
+  const rw = UI.measureSpaced(ctx, capR, 1);
+  const leftMax = Math.max(36, cap.w - rw - midW - 24);
+
+  let lt = capL;
+  let cut = false;
+  if (UI.measureSpaced(ctx, lt, 1) > leftMax) {
+    cut = true;
+    while (lt.length > 1 && UI.measureSpaced(ctx, lt, 1) > leftMax - 13) lt = lt.slice(0, lt.length - 1);
+  }
+
+  UI.drawSpacedText(ctx, lt, cap.x, cap.y, 1, 'left');
+  if (cut) {
+    const ex = cap.x + UI.measureSpaced(ctx, lt, 1) + 1;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(ex + 3 + i * 4.5, cap.y - 4, 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  UI.drawSpacedText(ctx, capR, cap.x + cap.w, cap.y, 1, 'right');
+
+  if (capM) {
+    ctx.fillStyle = T.paper;
+    ctx.fillRect(W * 0.5 - midW * 0.5 - 6, cap.y - 12, midW + 12, 17);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, capM, W * 0.5, cap.y, 1, 'center');
+  }
+
+  /* ---- 棋盘 ---- */
+  if (this.engine) this.engine.draw(ctx, L.board);
+
+  /* ---- 控制条 ---- */
+  for (let i = 0; i < L.btns.length; i++) {
+    this.drawBtn(ctx, L.btns[i]);
+  }
+
+  /* ---- 落款区：归返钮 + 诗句 + 作者印 + 版本行 ---- */
+  P.homeBtn(ctx, W * 0.5, L.btnCY);
+  hits.push({ type: 'home', x: W * 0.5 - 23, y: L.btnCY - 23, w: 46, h: 46 });
+  P.foot(ctx, W, L.lineY, { poem: '人 生 如 棋 · 落 子 慎 悔', sealTop: L.sealTop, verY: L.verY });
+
+  /* ---- 浮层：结算在下、礼数与确认在上（终局后仍可开礼数） ---- */
+  if (this.over && !this.over.hidden) this.drawOver(ctx, W, H);
+  if (this.askBox) {
+    if (this.askBox.menu) this.drawSheet(ctx, W, H);
+    else this.drawAsk(ctx, W, H);
+  }
 };
 
-Play.prototype.drawBtn = function (ctx, r, label, on) {
-  UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 10, on ? T.line : T.line);
-  ctx.font = T.serif(14, 400);
-  ctx.fillStyle = on ? T.ink : T.ink2;
-  ctx.globalAlpha = on ? 1 : 0.42;
+/* 主题圆点：五枚 14px，gap 11，居中于状态区上三分之一 */
+Play.prototype._themeDots = function (ctx, L, hits) {
+  const list = T.list();
+  const r = 7;
+  for (let i = 0; i < list.length; i++) {
+    const th = list[i];
+    const x = L.dotsX + i * 25 + r;
+    const y = L.dotsCY;
+
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = th.bar;
+    ctx.fill();
+    ctx.strokeStyle = th.id === 'moyu' ? 'rgba(255,255,255,.32)' : 'rgba(0,0,0,.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (th.id === T.id) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+      ctx.strokeStyle = '#D6321F';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    hits.push({ type: 'theme', id: th.id, x: x - r - 6, y: y - r - 6, w: 26, h: 26 });
+  }
+};
+
+/* 控制按钮：1px 描边、card 底、13.5px sans 字距 2、圆角 12，禁用淡化到 38% */
+Play.prototype.drawBtn = function (ctx, r) {
+  const on = r.on;
+  ctx.save();
+  if (!on) ctx.globalAlpha = 0.38;
+  UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.card);
+  UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.line, 1);
+  ctx.font = T.sans(13.5, 400);
+  ctx.fillStyle = T.ink;
   ctx.textAlign = 'center';
-  ctx.fillText(label, r.x + r.w * 0.5, r.y + r.h * 0.5 + 5);
+  UI.drawSpacedText(ctx, r.label, r.x + r.w * 0.5, r.y + r.h * 0.5 + 5, 2, 'center');
   ctx.textAlign = 'left';
-  ctx.globalAlpha = 1;
+  ctx.restore();
 };
 
+/* 礼数面板：对自 App 版 .ocard（宽 min(84vw,340)、圆角 20、内边距 24/18/18）
+   标题「策 略」字距 5，副题一行；每项一行「名称 / 说明 / 余量」，末枚「收 起」描边键 */
+Play.prototype.drawSheet = function (ctx, W, H) {
+  const b = this.askBox;
+  ctx.fillStyle = 'rgba(36,32,26,.34)';
+  ctx.fillRect(0, 0, W, H);
+
+  const cw = Math.min(W * 0.84, 340);
+  const padTop = 24, padX = 18, padBottom = 18;
+  const titleH = 19 * 1.4;
+  const subH = 7 + 12 * 1.4;
+  const rowH = 48, rowGap = 9;
+  const btnH = 42;
+  const listTop = 16;
+  const ch = padTop + titleH + subH + listTop + b.menu.length * (rowH + rowGap) - rowGap + 14 + btnH + padBottom;
+  const cx = (W - cw) * 0.5;
+  const cy = (H - ch) * 0.5;
+  const innerW = cw - padX * 2;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(36,32,26,.24)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 14;
+  UI.fillRoundRect(ctx, cx, cy, cw, ch, 20, T.card);
+  ctx.restore();
+
+  ctx.textAlign = 'center';
+  ctx.font = T.serif(19, 700);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, b.title || '策 略', W * 0.5, cy + padTop + titleH * 0.72, 5, 'center');
+
+  ctx.font = T.sans(12, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, b.msg || '', W * 0.5, cy + padTop + titleH + subH * 0.72, 1, 'center');
+
+  this.menuRects = [];
+  let my = cy + padTop + titleH + subH + listTop;
+  for (let i = 0; i < b.menu.length; i++) {
+    const it = b.menu[i];
+    const r = { x: cx + padX, y: my, w: innerW, h: rowH };
+    this.menuRects.push(r);
+
+    const usable = it.on !== false;
+    ctx.save();
+    if (!usable) ctx.globalAlpha = 0.42;
+    UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 14, T.paper);
+    UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 14, T.line, 1);
+
+    ctx.textAlign = 'left';
+    ctx.font = T.serif(16, 700);
+    ctx.fillStyle = T.ink;
+    UI.drawSpacedText(ctx, it.text, r.x + 15, r.y + rowH * 0.5 + 6, 3, 'left');
+
+    const nameW = UI.measureSpaced(ctx, it.text, 3);
+    if (it.desc) {
+      ctx.font = T.sans(12, 400);
+      ctx.fillStyle = T.ink2;
+      UI.drawSpacedText(ctx, it.desc, r.x + 15 + nameW + 12, r.y + rowH * 0.5 + 5, 0.5, 'left');
+    }
+    if (it.extra) {
+      ctx.font = T.serif(12, 400);
+      ctx.fillStyle = T.accent;
+      ctx.textAlign = 'right';
+      UI.drawSpacedText(ctx, it.extra, r.x + r.w - 15, r.y + rowH * 0.5 + 5, 1, 'right');
+    }
+    ctx.restore();
+    my += rowH + rowGap;
+  }
+
+  const btnY = cy + ch - padBottom - btnH;
+  this.menuCancel = { x: cx + padX, y: btnY, w: innerW, h: btnH };
+  UI.fillRoundRect(ctx, this.menuCancel.x, btnY, innerW, btnH, 13, T.paper);
+  UI.strokeRoundRect(ctx, this.menuCancel.x, btnY, innerW, btnH, 13, T.line, 1);
+  ctx.textAlign = 'center';
+  ctx.font = T.serif(14, 400);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, b.cancelText || '收 起', cx + cw * 0.5, btnY + 27, 2, 'center');
+  ctx.textAlign = 'left';
+};
+
+/* 二次确认浮层：对自 App 版 .ccard / .ct / .cs / .cbtns / .cbtn2
+   宽 min(86vw,332)，圆角 22，内边距 26/22/22；
+   取消在左、确认在右；默认「取消」实心竹青（防误触），okPrimary 时反转 */
 Play.prototype.drawAsk = function (ctx, W, H) {
   const b = this.askBox;
   ctx.fillStyle = T.overlay;
   ctx.fillRect(0, 0, W, H);
 
-  /* 竖排菜单（礼数三项） */
-  if (b.menu) {
-    const cw = Math.min(W - 56, 320);
-    const ch = 80 + b.menu.length * 48 + 56;
-    const cx = (W - cw) * 0.5;
-    const cy = (H - ch) * 0.5;
-    UI.fillRoundRect(ctx, cx, cy, cw, ch, 14, T.card);
+  const cw = Math.min(W * 0.86, 332);
+  const padX = 22, padTop = 26, padBottom = 22;
+  const innerW = cw - padX * 2;
 
-    ctx.textAlign = 'center';
-    ctx.font = T.title(18, 400);
-    ctx.fillStyle = T.ink;
-    ctx.fillText(b.title, W * 0.5, cy + 38);
-    ctx.font = T.serif(12, 400);
-    ctx.fillStyle = T.ink2;
-    ctx.fillText(b.msg || '', W * 0.5, cy + 62);
+  ctx.font = T.serif(12.5, 400);
+  const msgLines = wrapLines(ctx, b.msg || '', innerW);
+  const msgH = msgLines.length * 12.5 * 1.95;
+  const titleH = 19 * 1.4;
+  const btnH = 44;
 
-    this.menuRects = [];
-    for (let i = 0; i < b.menu.length; i++) {
-      const r = { x: cx + 20, y: cy + 78 + i * 48, w: cw - 40, h: 42 };
-      this.menuRects.push(r);
-      UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 8, T.line);
-      ctx.font = T.serif(15, 400);
-      ctx.fillStyle = T.ink;
-      ctx.fillText(b.menu[i].text, r.x + r.w * 0.5, r.y + 27);
-    }
-    const cr = { x: cx + 20, y: cy + ch - 50, w: cw - 40, h: 38 };
-    this.menuCancel = cr;
-    ctx.font = T.serif(14, 400);
-    ctx.fillStyle = T.ink2;
-    ctx.fillText(b.cancelText || '回返', cr.x + cr.w * 0.5, cr.y + 25);
-    ctx.textAlign = 'left';
-    return;
-  }
+  const ch = padTop + titleH + 10 + msgH + 22 + btnH + padBottom;
 
-  const cw = Math.min(W - 56, 320);
-  const ch = 176;
   const cx = (W - cw) * 0.5;
   const cy = (H - ch) * 0.5;
 
-  UI.fillRoundRect(ctx, cx, cy, cw, ch, 14, T.card);
+  ctx.save();
+  ctx.shadowColor = 'rgba(36,32,26,.22)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 14;
+  UI.fillRoundRect(ctx, cx, cy, cw, ch, 22, T.card);
+  ctx.restore();
 
   ctx.textAlign = 'center';
-  ctx.font = T.title(18, 400);
+
+  /* 标题 */
+  ctx.font = T.serif(19, 700);
   ctx.fillStyle = T.ink;
-  ctx.fillText(b.title, W * 0.5, cy + 42);
+  let y = cy + padTop + titleH * 0.5 + 6;
+  UI.drawSpacedText(ctx, b.title || '请确认', W * 0.5, y, 1.5, 'center');
 
-  ctx.font = T.serif(13, 400);
+  /* 正文 */
+  y = cy + padTop + titleH + 10;
+  ctx.font = T.serif(12.5, 400);
   ctx.fillStyle = T.ink2;
-  wrapText(ctx, b.msg, W * 0.5, cy + 72, cw - 40, 22);
+  for (let i = 0; i < msgLines.length; i++) {
+    y += 12.5 * 1.95 * 0.72;
+    UI.drawSpacedText(ctx, msgLines[i], W * 0.5, y, 0.5, 'center');
+    y += 12.5 * 1.95 * 0.28;
+  }
 
-  const bw = (cw - 40 - 10) / 2;
-  this.askOk = { x: cx + 20, y: cy + ch - 52, w: bw, h: 40 };
-  this.askNo = { x: cx + 20 + bw + 10, y: cy + ch - 52, w: bw, h: 40 };
+  const btnY = cy + ch - padBottom - btnH;
+  const bw = (innerW - 10) * 0.5;
+  const lx = cx + padX;
+  const rx = cx + padX + bw + 10;
 
-  UI.fillRoundRect(ctx, this.askOk.x, this.askOk.y, bw, 40, 8, T.jade);
-  ctx.fillStyle = T.paper;
-  ctx.font = T.serif(15, 400);
-  ctx.fillText(b.okText || '确定', this.askOk.x + bw * 0.5, this.askOk.y + 26);
+  const single = (b.cancelText === null);
+  /* 默认取消为主色，防误触；b.primary 或单键时确认为主色 */
+  const okPrimary = !!b.primary || single;
+  this.askNo = { x: lx, y: btnY, w: bw, h: btnH };
+  this.askOk = { x: rx, y: btnY, w: bw, h: btnH };
 
-  if (b.cancelText !== null) {
-    UI.strokeRoundRect(ctx, this.askNo.x, this.askNo.y, bw, 40, 8, T.line);
+  if (!single) {
+    if (okPrimary) {
+      UI.strokeRoundRect(ctx, lx, btnY, bw, btnH, 13, T.line, 1);
+      ctx.fillStyle = T.ink2;
+    } else {
+      UI.fillRoundRect(ctx, lx, btnY, bw, btnH, 13, T.jade);
+      ctx.fillStyle = T.jadeInk;
+    }
+    ctx.font = T.serif(14, 400);
+    UI.drawSpacedText(ctx, b.cancelText || '取消', lx + bw * 0.5, btnY + 28, 2, 'center');
+  }
+
+  if (okPrimary || single) {
+    const ox = single ? lx : rx;
+    const ow = single ? innerW : bw;
+    this.askOk = { x: ox, y: btnY, w: ow, h: btnH };
+    UI.fillRoundRect(ctx, ox, btnY, ow, btnH, 13, T.jade);
+    ctx.font = T.serif(14, 400);
+    ctx.fillStyle = T.jadeInk;
+    UI.drawSpacedText(ctx, b.okText || '确定', ox + ow * 0.5, btnY + 28, 2, 'center');
+  } else {
+    UI.strokeRoundRect(ctx, rx, btnY, bw, btnH, 13, T.line, 1);
+    ctx.font = T.serif(14, 400);
     ctx.fillStyle = T.ink2;
-    ctx.fillText(b.cancelText || '取消', this.askNo.x + bw * 0.5, this.askNo.y + 26);
+    UI.drawSpacedText(ctx, b.okText || '确定', rx + bw * 0.5, btnY + 28, 2, 'center');
   }
   ctx.textAlign = 'left';
 };
 
+/* 终局题句池：与 App 版一一对应，抽签在结算那刻定下，重绘不再变 */
+const WIN_LINES = [
+  '妙手连珠，恭喜破局。',
+  '遇强更强，棋高一着。',
+  '此局已定，执子如神。',
+  '胜固欣然，此局称心。',
+  '一着既定，满盘皆活。'
+];
+const LOSE_LINES = [
+  '胜负常事，再弈可期。',
+  '一着之差，非战之罪。',
+  '棋差一着，气韵犹在。',
+  '输赢一瞬，风骨长存。',
+  '此局虽失，眼力已进。'
+];
+const DRAW_LINES = [
+  '棋逢对手，将遇良才。',
+  '两不相让，各得其所。',
+  '平分秋色，再弈一局？'
+];
+function pickLine(arr) { return arr[(Math.random() * arr.length) | 0]; }
+
+/* 结算浮层：对自 App 版 .rcard / .stamp / .rt / .rs / .rline / .rbtn
+   印章 66×66 圆角 15，逆时针 4°；胜取朱砂实印、惜败取墨线、和局取玉线。
+   三键依 App 版 DOM 顺序：返回大厅（纸底）/ 查看战局（淡金）/ 再来一局（朱红）。 */
 Play.prototype.drawOver = function (ctx, W, H) {
   const o = this.over;
   ctx.fillStyle = T.overlay;
   ctx.fillRect(0, 0, W, H);
-  const cw = Math.min(W - 56, 300);
-  const ch = 190;
+
+  const cw = Math.min(W * 0.78, 320);
+  const padTop = 30, padX = 26, padBottom = 24;
+  const stampD = 66;
+  const titleH = 25 * 1.4;
+  const btnH = 42;
+
+  ctx.font = T.sans(13, 400);
+  const subLines = wrapLines(ctx, o.sub || '', cw - padX * 2);
+  const subH = Math.max(18, subLines.length * 13 * 1.6);
+
+  ctx.font = T.serif(12.5, 400);
+  const lineLines = wrapLines(ctx, o.line || '', cw - padX * 2);
+  const lineH = 15 + 15 + lineLines.length * 12.5 * 1.85;
+
+  const ch = padTop + stampD + 17 + titleH + 9 + subH + lineH + 22 + btnH + padBottom;
   const cx = (W - cw) * 0.5;
   const cy = (H - ch) * 0.5;
 
-  UI.fillRoundRect(ctx, cx, cy, cw, ch, 14, T.card);
+  /* 卡片：胜局多一圈金色描边 */
+  ctx.save();
+  ctx.shadowColor = 'rgba(36,32,26,.22)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 14;
+  UI.fillRoundRect(ctx, cx, cy, cw, ch, 22, T.card);
+  ctx.restore();
+  if (o.result === 'win') UI.strokeRoundRect(ctx, cx, cy, cw, ch, 22, T.goldLine, 1);
 
+  /* 印章 */
+  const sx = W * 0.5;
+  const scy = cy + padTop + stampD * 0.5;
+  const txt = o.result === 'win' ? '胜' : (o.result === 'lose' ? '惜' : '和');
+  ctx.save();
+  ctx.translate(sx, scy);
+  ctx.rotate(-4 * Math.PI / 180);
+  if (o.result === 'win') {
+    ctx.shadowColor = T.accentGlow || 'rgba(176,58,46,.34)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 9;
+    UI.fillRoundRect(ctx, -stampD * 0.5, -stampD * 0.5, stampD, stampD, 15, T.seal);
+    ctx.shadowColor = 'transparent';
+    UI.strokeRoundRect(ctx, -stampD * 0.5, -stampD * 0.5, stampD, stampD, 15, 'rgba(251,247,239,.62)', 1.5);
+    ctx.fillStyle = T.sealInk;
+  } else if (o.result === 'lose') {
+    UI.strokeRoundRect(ctx, -stampD * 0.5, -stampD * 0.5, stampD, stampD, 15, T.inkLine, 1.7);
+    ctx.fillStyle = T.ink2;
+  } else {
+    UI.strokeRoundRect(ctx, -stampD * 0.5, -stampD * 0.5, stampD, stampD, 15, T.jadeLine, 1.7);
+    ctx.fillStyle = T.jade;
+  }
+  ctx.font = T.serif(31, 700);
   ctx.textAlign = 'center';
-  ctx.font = T.title(22, 400);
-  ctx.fillStyle = o.result === 'win' ? T.accent : T.ink;
-  ctx.fillText(o.title, W * 0.5, cy + 52);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(txt, 0, 1);
+  ctx.textBaseline = 'alphabetic';
+  ctx.restore();
+
+  /* 标题与副题 */
+  let y = cy + padTop + stampD + 17 + titleH * 0.5 + 6;
+  ctx.font = T.serif(25, 700);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, o.title || '', W * 0.5, y, 2, 'center');
+
+  y = cy + padTop + stampD + 17 + titleH + 9 + 12;
+  ctx.font = T.sans(13, 400);
+  ctx.fillStyle = T.ink2;
+  for (let i = 0; i < subLines.length; i++) {
+    UI.drawSpacedText(ctx, subLines[i], W * 0.5, y + i * 13 * 1.6, 0.5, 'center');
+  }
+
+  /* 题句区：上有一条分隔线，字距 1.4、行高 1.85 */
+  const lineTop = cy + padTop + stampD + 17 + titleH + 9 + subH;
+  ctx.strokeStyle = T.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx + padX, lineTop + 15);
+  ctx.lineTo(cx + cw - padX, lineTop + 15);
+  ctx.stroke();
+
+  ctx.font = T.serif(12.5, 400);
+  ctx.fillStyle = T.ink2;
+  for (let i = 0; i < lineLines.length; i++) {
+    UI.drawSpacedText(ctx, lineLines[i], W * 0.5, lineTop + 30 + 12.5 * 0.88 + i * 12.5 * 1.85, 1.4, 'center');
+  }
+
+  /* 三键：等分，间距 8 */
+  const btnY = cy + ch - padBottom - btnH;
+  const bw = (cw - padX * 2 - 16) / 3;
+  const lx = cx + padX;
+  this.overHome = { x: lx, y: btnY, w: bw, h: btnH };
+  this.overReview = { x: lx + bw + 8, y: btnY, w: bw, h: btnH };
+  this.overAgain = { x: lx + (bw + 8) * 2, y: btnY, w: bw, h: btnH };
 
   ctx.font = T.serif(13, 400);
-  ctx.fillStyle = T.ink2;
-  ctx.fillText(o.sub || '', W * 0.5, cy + 82);
 
-  const bw = (cw - 40 - 10) / 2;
-  this.overAgain = { x: cx + 20, y: cy + ch - 58, w: bw, h: 42 };
-  this.overBack = { x: cx + 20 + bw + 10, y: cy + ch - 58, w: bw, h: 42 };
+  UI.fillRoundRect(ctx, this.overHome.x, btnY, bw, btnH, 13, T.paper);
+  UI.strokeRoundRect(ctx, this.overHome.x, btnY, bw, btnH, 13, T.line, 1);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, '返回大厅', this.overHome.x + bw * 0.5, btnY + 27, 1, 'center');
 
-  UI.fillRoundRect(ctx, this.overAgain.x, this.overAgain.y, bw, 42, 8, T.jade);
-  ctx.fillStyle = T.paper;
-  ctx.font = T.serif(15, 400);
-  ctx.fillText('再来一局', this.overAgain.x + bw * 0.5, this.overAgain.y + 27);
+  UI.fillRoundRect(ctx, this.overReview.x, btnY, bw, btnH, 13, T.card2);
+  UI.strokeRoundRect(ctx, this.overReview.x, btnY, bw, btnH, 13, T.goldLine, 1);
+  ctx.fillStyle = T.gold;
+  UI.drawSpacedText(ctx, '查看战局', this.overReview.x + bw * 0.5, btnY + 27, 1, 'center');
 
-  UI.strokeRoundRect(ctx, this.overBack.x, this.overBack.y, bw, 42, 8, T.line);
-  ctx.fillStyle = T.ink2;
-  ctx.fillText('返回', this.overBack.x + bw * 0.5, this.overBack.y + 27);
+  UI.fillRoundRect(ctx, this.overAgain.x, btnY, bw, btnH, 13, T.accent);
+  ctx.fillStyle = T.sealInk;
+  UI.drawSpacedText(ctx, '再来一局', this.overAgain.x + bw * 0.5, btnY + 27, 1, 'center');
+
   ctx.textAlign = 'left';
 };
 
-function wrapText(ctx, text, cx, y, maxW, lh) {
-  const lines = String(text || '').split('\n');
-  let yy = y;
-  for (let n = 0; n < lines.length; n++) {
-    const chars = Array.from(lines[n]);
+/* 按宽度折行，返回行数组（供先量后画） */
+function wrapLines(ctx, text, maxW) {
+  const out = [];
+  const src = String(text == null ? '' : text).split('\n');
+  for (let n = 0; n < src.length; n++) {
+    const chars = Array.from(src[n]);
     let line = '';
     for (let i = 0; i < chars.length; i++) {
       const t = line + chars[i];
       if (ctx.measureText(t).width > maxW && line) {
-        ctx.fillText(line, cx, yy);
+        out.push(line);
         line = chars[i];
-        yy += lh;
       } else {
         line = t;
       }
     }
-    if (line) { ctx.fillText(line, cx, yy); }
-    yy += lh;
+    out.push(line);
   }
+  return out;
 }
 
-/* ---------- 交互 ---------- */
 Play.prototype.onTap = function (x, y) {
   const L = this.L;
   if (!L) return false;
 
-  /* 结果浮层优先 */
-  if (this.over) {
+  /* 二次确认 / 礼数菜单压在最上层：终局后仍可开礼数，故先于结算卡判定 */
+  if (this.askBox) return this.tapAsk(x, y);
+
+  /* 结果浮层优先：查看战局只收起卡片，终局棋面留着细看，仍不接受落子 */
+  if (this.over && !this.over.hidden) {
     if (inRect(x, y, this.overAgain)) {
       this.over = null;
+      this.resetOffers();
       this.engine.restart();
       this.saveNow();
       this.app.invalidate();
       return true;
     }
-    if (inRect(x, y, this.overBack)) {
+    if (inRect(x, y, this.overReview)) {
+      this.over.hidden = true;
+      this.app.invalidate();
+      return true;
+    }
+    if (inRect(x, y, this.overHome)) {
       this.over = null;
-      this.app.back();
+      this.app.home();
       return true;
+    }
+    const hs0 = this.hits || [];
+    for (let i = 0; i < hs0.length; i++) {
+      const h = hs0[i];
+      if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
+      if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
+      if (h.type === 'offer') { this.openMore(); return true; }
+      if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
+    }
+    return true;
+  }
+  if (this.over && this.over.hidden) {
+    /* 终局后棋面冻结：只剩顶栏与落款的入口可用 */
+    const hs = this.hits || [];
+    for (let i = 0; i < hs.length; i++) {
+      const h = hs[i];
+      if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
+      if (h.type === 'back') { this.app.back(); return true; }
+      if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
+      if (h.type === 'offer') { this.openMore(); return true; }
+      if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
+      if (h.type === 'home') { this.app.home(); return true; }
     }
     return true;
   }
 
-  /* 二次确认 / 礼数菜单 */
-  if (this.askBox) {
-    const b = this.askBox;
-    if (b.menu) {
-      for (let i = 0; i < b.menu.length; i++) {
-        if (inRect(x, y, this.menuRects && this.menuRects[i])) {
-          this.askBox = null;
-          try { b.menu[i].fn(); } catch (e) {}
-          this.app.invalidate();
-          return true;
-        }
-      }
-      if (inRect(x, y, this.menuCancel)) {
-        this.askBox = null;
-        this.app.invalidate();
-      }
-      return true;
-    }
-    if (inRect(x, y, this.askOk)) {
-      this.askBox = null;
-      try { if (b.onOk) b.onOk(); } catch (e) {}
+  /* 页头与落款区的命中：返回、音效、礼数、归返大厅、主题圆点 */
+  const hits = this.hits || [];
+  for (let i = 0; i < hits.length; i++) {
+    const h = hits[i];
+    if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
+
+    if (h.type === 'back') { this.app.back(); return true; }
+    if (h.type === 'snd') {
+      const m = Sound.toggle();
+      this.app.toast(m ? '音效已关闭' : '音效已开启');
+      if (!m) Sound.play('place');
       this.app.invalidate();
       return true;
     }
-    if (b.cancelText !== null && inRect(x, y, this.askNo)) {
-      this.askBox = null;
+    if (h.type === 'offer') { this.openMore(); return true; }
+    if (h.type === 'seg') {
+      if (this.engine && this.engine.act) this.engine.act(h.id);
+      this.saveNow();
       this.app.invalidate();
       return true;
     }
-    return true;
+    if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
+    if (h.type === 'home') {
+      const self = this;
+      this.ctx.confirm('归返大厅', '此局尚未终了 · 离去可自续弈处接着再下。', '归返',
+        function () { self.app.home(); }, '取消');
+      return true;
+    }
   }
 
-  if (inRect(x, y, L.back)) {
-    this.app.back();
-    return true;
-  }
-
-  if (inRect(x, y, L.level)) {
-    const maxLv = this.engine && this.engine.maxLevel ? this.engine.maxLevel : 5;
-    this.levelN = this.levelN % maxLv + 1;
-    this.app.toast('难度：' + Rank.nameOf(this.levelN));
-    /* 换档即重开：难度是整局属性，中途改档会让已走的棋与新档力不符 */
-    this.engine.restart();
-    this.saveNow();
-    this.app.invalidate();
-    return true;
-  }
-
-  /* 底部按钮：按布局里记下的 id 分派 */
+  /* 控制条：按布局里记下的 id 分派 */
   for (let i = 0; i < L.btns.length; i++) {
     if (inRect(x, y, L.btns[i])) {
       this.onBtn(L.btns[i].id);
@@ -524,25 +909,83 @@ Play.prototype.onTap = function (x, y) {
 };
 
 /* 礼数 / 更多：棋种可自带菜单（围棋要放形势、路数、重开），否则用五棋通用的礼数三项 */
+/* 礼数三项：文案与余量对自 App 版 OFFERS */
+const OFFER_DEFS = [
+  { k: 'resign', n: '认输', d: '自认此局已负' },
+  { k: 'draw', n: '求和', d: '请对手应允和棋' },
+  { k: 'surrender', n: '招降', d: '劝对手认输' }
+];
+
 Play.prototype.openMore = function () {
   const e = this.engine;
   let menu;
-  let title = '礼数';
-  let msg = '棋未终局 · 先问一句';
+  let title = '策 略';
+  let msg = '每局最多三次 · 由对手定夺';
   if (e && e.moreMenu) {
-    menu = e.moreMenu();
-    title = '更 多';
-    msg = '形势 · 路数 · 重开 · 礼数';
+    /* 棋种自带的礼数项（围棋只有认输与求和） */
+    const raw = e.moreMenu();
+    const self = this;
+    menu = raw.map(function (it) {
+      const def = OFFER_DEFS.filter(function (d) { return d.n === it.text; })[0];
+      const k = def ? def.k : '';
+      const left = k ? self.offerLeft[k] : 3;
+      const wait = k ? self.offerWait(k) : 0;
+      const usable = !self.over && left > 0 && wait <= 0;
+      return {
+        text: it.text, desc: def ? def.d : '',
+        extra: k ? ('余 ' + left + (wait > 0 && !self.over && left > 0 ? ' · 候 ' + wait + ' 秒' : '')) : '',
+        on: usable,
+        fn: it.fn
+      };
+    });
   } else {
     const self = this;
-    menu = [
-      { text: '认输', fn: function () { self.doOffer('resign'); } },
-      { text: '求和', fn: function () { self.doOffer('draw'); } },
-      { text: '招降', fn: function () { self.doOffer('surrender'); } }
-    ];
+    menu = OFFER_DEFS.map(function (def) {
+      const left = self.offerLeft[def.k];
+      const wait = self.offerWait(def.k);
+      const usable = !self.over && left > 0 && wait <= 0;
+      return {
+        text: def.n, desc: def.d,
+        extra: '余 ' + left + (wait > 0 && !self.over && left > 0 ? ' · 候 ' + wait + ' 秒' : ''),
+        on: usable,
+        fn: function () { self.doOffer(def.k); }
+      };
+    });
   }
-  this.askBox = { title: title, msg: msg, menu: menu, cancelText: '回返' };
+  this.askBox = { title: title, msg: msg, menu: menu, cancelText: '收 起' };
   this.app.invalidate();
+};
+
+/* 浮层命中：竖排菜单 / 二次确认两态 */
+Play.prototype.tapAsk = function (x, y) {
+  const b = this.askBox;
+  if (b.menu) {
+    for (let i = 0; i < b.menu.length; i++) {
+      if (inRect(x, y, this.menuRects && this.menuRects[i])) {
+        this.askBox = null;
+        try { b.menu[i].fn(); } catch (e) {}
+        this.app.invalidate();
+        return true;
+      }
+    }
+    if (inRect(x, y, this.menuCancel)) {
+      this.askBox = null;
+      this.app.invalidate();
+    }
+    return true;
+  }
+  if (inRect(x, y, this.askOk)) {
+    this.askBox = null;
+    try { if (b.onOk) b.onOk(); } catch (e) {}
+    this.app.invalidate();
+    return true;
+  }
+  if (b.cancelText !== null && inRect(x, y, this.askNo)) {
+    this.askBox = null;
+    this.app.invalidate();
+    return true;
+  }
+  return true;
 };
 
 /* 按钮分派：more 由壳处理，其余交给棋种的 act，或落到通用四个动作 */
@@ -559,6 +1002,7 @@ Play.prototype.onBtn = function (id) {
     this.ctx.confirm('另开新局', this.over ? '胜负已定枰已静 · 再开一局论高下' : '一局未终先敛子 · 此番重来可认真',
       '重开', function () {
         self.over = null;
+        self.resetOffers();
         self.engine.restart();
         self.saveNow();
       }, '取消');
@@ -568,6 +1012,14 @@ Play.prototype.onBtn = function (id) {
 
 Play.prototype.doOffer = function (kind) {
   if (!this.engine || !this.engine.offer) return;
+  if (this.over) return;
+  const left = this.offerLeft[kind];
+  if (!left) { this.app.toast('本局礼数已尽'); return; }
+  const wait = this.offerWait(kind);
+  if (wait > 0) { this.app.toast('稍候再议 · 还需 ' + wait + ' 秒'); return; }
+
+  this.offerLeft[kind] = left - 1;
+  this.offerLast[kind] = Date.now();
   const r = this.engine.offer(kind);
   if (r === 'rejected') {
     this.app.toast(kind === 'resign' ? '对手不受降' : (kind === 'draw' ? '对手不谈和' : '对手不降'));
@@ -581,6 +1033,16 @@ Play.prototype.destroy = function () {
   try {
     if (this.engine && this.engine.destroy) this.engine.destroy();
   } catch (e) {}
+};
+
+/* 「执黑」→「黑方」，「执红」→「红方」 */
+function sideWord(name) {
+  return String(name || '').replace(/^执/, '') + '方';
+}
+
+/* 思考中的三点是逐帧动画，需主循环持续重绘 */
+Play.prototype.animating = function () {
+  return !!this.thinking;
 };
 
 function inRect(x, y, r) {

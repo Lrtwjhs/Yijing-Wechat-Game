@@ -634,6 +634,7 @@ const Game = (function () {
       passes = 0;
       turn = AI_C;
       clearHint();
+      updateCap();
       render();
       ctx.tap('place');
       ctx.vibrate(18);
@@ -649,6 +650,7 @@ const Game = (function () {
       if (passes >= 2) { enterScore(); return; }
       turn = AI_C;
       clearHint();
+      updateCap();
       render();
       ctx.save();
       startAI();
@@ -865,6 +867,7 @@ const Game = (function () {
       lastMove = mv;
       passes = 0;
       turn = ME_C;
+      updateCap();
       render(true);
       ctx.tap('place');
       ctx.vibrate(18);
@@ -900,6 +903,7 @@ const Game = (function () {
       }
       if (moveSeq.length > history.length) moveSeq.length = history.length;
       clearHint();
+      updateCap();
       render();
       renderCtrl();
       ctx.save();
@@ -1267,6 +1271,7 @@ const Game = (function () {
       capAI = 0;
       clearHint();
       if (typeof ctx.newGame === 'function') ctx.newGame();   /* 策略余次与用时归零 */
+      updateCap();
       renderCtrl();
       render();
       ctx.save();
@@ -1553,15 +1558,35 @@ const Game = (function () {
 
     function actions() {
       if (mode === 'score') return [{ id: 'done', label: '完成数棋', on: true }];
+      const frozen = mode !== 'play';
       return [
-        { id: 'undo', label: '悔棋', on: mode === 'play' && !aiBusy && !undoDead && (undoLeft > 0) && hasMySnap() },
-        { id: 'hint', label: '提示', on: mode === 'play' && !aiBusy && !hintBusy && !hintDead && turn === ME_C },
-        { id: 'pass', label: '停一手', on: mode === 'play' && !aiBusy },
-        { id: 'more', label: '更多', on: true }
+        { id: 'undo', label: '悔棋', on: !frozen && !aiBusy && !undoDead && (undoLeft > 0) && hasMySnap() },
+        { id: 'hint', label: '提示', on: !frozen && !aiBusy && !hintBusy && !hintDead && turn === ME_C },
+        { id: 'pass', label: '停一手', on: !frozen && !aiBusy },
+        { id: 'analysis', label: '形势', on: true },
+        { id: 're', label: '重开', on: true }
+      ];
+    }
+
+    /* 棋盘上方的路数胶囊：App 版是独立的 .ctrl-bar.seg，不随底部控制条 */
+    function segments() {
+      if (mode === 'score') return [];
+      return [
+        { id: 's9', label: '9 路', on: N === 9 },
+        { id: 's13', label: '13 路', on: N === 13 },
+        { id: 's19', label: '19 路', on: N === 19 }
       ];
     }
 
     function act(id) {
+      if (id === 's9') { switchSize(9); return; }
+      if (id === 's13') { switchSize(13); return; }
+      if (id === 's19') { switchSize(19); return; }
+      if (id === 're') {
+        ctx.confirm('另开新局', mode === 'over' ? '胜负已定枰已静 · 再开一局论高下' : '一局未终先敛子 · 此番重来可认真',
+          '重开', function () { init(N); }, '取消');
+        return;
+      }
       if (id === 'pass') { if (mode === 'play' && !aiBusy) playerPass(); return; }
       if (id === 'hint') { hint(); return; }
       if (id === 'analysis') { showAnalysis(); return; }
@@ -1586,16 +1611,9 @@ const Game = (function () {
       }
     }
 
+    /* 顶栏「礼数」：路数、形势、重开都已有各自的入口，此处只留投子与谈和 */
     function moreMenu() {
       return [
-        { text: '形势判断', fn: showAnalysis },
-        { text: '重开一局', fn: function () {
-          ctx.confirm('另开新局', mode === 'over' ? '胜负已定枰已静 · 再开一局论高下' : '一局未终先敛子 · 此番重来可认真',
-            '重开', function () { init(N); }, '取消');
-        } },
-        { text: '9 路', fn: function () { switchSize(9); } },
-        { text: '13 路', fn: function () { switchSize(13); } },
-        { text: '19 路', fn: function () { switchSize(19); } },
         { text: '认输', fn: function () { if (offer('resign') === 'rejected') ctx.note('对手不受降'); } },
         { text: '求和', fn: function () { if (offer('draw') === 'rejected') ctx.note('对手不谈和'); } }
       ];
@@ -1613,6 +1631,7 @@ const Game = (function () {
       actions: actions,
       act: act,
       moreMenu: moreMenu,
+      segments: segments,
       canUndo: function () { return mode === 'play' && !aiBusy && !undoDead && undoLeft > 0 && hasMySnap(); },
       canHint: function () { return mode === 'play' && !aiBusy && !hintBusy && !hintDead && turn === ME_C; },
       undo: function () { act('undo'); },
@@ -1633,6 +1652,7 @@ const Game = (function () {
     name: '围棋',
     cols: 13,
     rows: 13,
+    vb: { w: VS, h: VS },
     sides: [
       { id: 'black', name: '执黑', desc: '黑棋先行 · 抢占先机' },
       { id: 'white', name: '执白', desc: '白棋后行 · 贴目相补' }

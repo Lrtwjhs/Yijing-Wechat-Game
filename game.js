@@ -155,6 +155,10 @@ function loop(ts) {
     dirty = true;
   }
 
+  /* 屏内有逐帧动画（如对手思考的三点）时保持重绘 */
+  const topScr = stack[stack.length - 1];
+  if (topScr && topScr.animating && topScr.animating()) dirty = true;
+
   if (dirty) {
     render();
     dirty = false;

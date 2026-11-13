@@ -1589,6 +1589,7 @@ const Game = (function () {
     return {
       id: 'xiangqi',
       cols: 9, rows: 10,
+      vb: { w: VW, h: VH },
       draw: draw,
       tap: tap,
       hud: function () { return capText; },

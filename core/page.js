@@ -32,20 +32,84 @@ const LEVEL_SEAL = [
   'M6.6 4.6C10 3.9 14 3.9 17.4 4.6M4.2 19.6C9.2 18.5 14.8 18.9 19.8 19.7M7.6 6.2C10.4 9.4 13.2 12.8 15.9 16.2M16.2 6.2C13.4 9.4 10.6 12.8 8 16.2'
 ];
 
+/* 页头右侧图标：24 坐标系，画布内缩到 21px
+   App 版 .sndbtn 宽 38、内svg 21×21，三枚之间以 -6px 负边距收到 32px 中心距 */
+const ICON = {
+  /* 性情「互」：上下两横为竹柄，一条麻线自左上盘绕而下 */
+  persona: [
+    { d: 'M5.2 7.1C8.6 6.5 15.4 6.5 18.8 7.1M5.2 16.9C8.6 17.5 15.4 17.5 18.8 16.9', w: 1.85 },
+    { d: 'M10.3 6.6C10.3 8.9 14.6 9.5 14.6 11.9C14.6 14.6 9.8 14.9 9.8 17.4', w: 1.5 }
+  ]
+};
+const HORN = 'M4 9v6h4l5 4V5L8 9H4z';
+const WAVE = 'M16.5 8.7a4.6 4.6 0 0 1 0 6.6';
+const MUTE = 'M16.5 9.8l5 5M21.5 9.8l-5 5';
+
 /* 行盒基线 */
 function baseline(top, size, lh) {
   const box = size * (lh || 1.4);
   return top + (box - size) * 0.5 + size * 0.86;
 }
 
+/* 单枚页头图标：kind = persona | snd | offer | manage
+   state: { on, off } 决定取色（on→主色，off→线色） */
+function iconBtn(ctx, cx, cy, kind, state) {
+  state = state || {};
+  const color = state.on ? T.accent : (state.off ? T.line : T.ink2);
+  const sc = 21 / 24;
+  ctx.save();
+  ctx.translate(cx - 10.5, cy - 10.5);
+  ctx.scale(sc, sc);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (kind === 'persona') {
+    const ps = ICON.persona;
+    for (let i = 0; i < ps.length; i++) {
+      ctx.lineWidth = ps[i].w;
+      S.strokePath(ctx, ps[i].d);
+    }
+  } else if (kind === 'snd') {
+    S.fillPath(ctx, HORN);
+    if (state.off) {
+      ctx.lineWidth = 1.8;
+      S.strokePath(ctx, MUTE);
+    } else {
+      ctx.lineWidth = 1.8;
+      S.strokePath(ctx, WAVE);
+    }
+  } else if (kind === 'offer') {
+    const xs = [5.6, 12, 18.4];
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(xs[i], 12, 1.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'manage') {
+    const ys = [5.6, 12, 18.4];
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(12, ys[i], 1.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 /* ---------- 页头 ---------- */
-/* opt: { title, en, pill }；返回 { bottom, backRect } */
+/* opt: { title, en, pill, btns: [{ type, on, off }] }
+   返回 { bottom, backRect, btns: [{ type, x, y, w, h }] }
+   按钮自右向左排，右端净距 14、中心距 32（38 宽减 6 的负边距） */
 function head(ctx, W, safeTop, opt) {
   const padTop = (safeTop || 0) + 12;
   const h = 38;
   const cy = padTop + h * 0.5;
 
-  /* 返回箭头：20×20，笔画 1.9 */
+  /* 返回箭头：20×20，笔画 1.9
+     App 版 path 为 M12.5 4 L6.5 10 l6 6 —— 尖端在左、开口朝右，
+     即「<」而非「>」 */
   const bx = 14 + h * 0.5;
   ctx.save();
   ctx.strokeStyle = T.ink;
@@ -53,9 +117,9 @@ function head(ctx, W, safeTop, opt) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.moveTo(bx - 3, cy - 6);
-  ctx.lineTo(bx + 3, cy);
-  ctx.lineTo(bx - 3, cy + 6);
+  ctx.moveTo(bx + 3, cy - 6);
+  ctx.lineTo(bx - 3, cy);
+  ctx.lineTo(bx + 3, cy + 6);
   ctx.stroke();
   ctx.restore();
 
@@ -83,9 +147,19 @@ function head(ctx, W, safeTop, opt) {
     UI.drawSpacedText(ctx, opt.pill, px + 11, cy + 2 + 6, 1.5, 'left');
   }
 
+  /* 右侧图标组：自右往左排，与 App 版 DOM 顺序一致（最后一枚最靠右） */
+  const list = opt.btns || [];
+  const btns = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const cx = W - 14 - h * 0.5 - (list.length - 1 - i) * 32;
+    iconBtn(ctx, cx, cy, list[i].type, list[i]);
+    btns.push({ type: list[i].type, x: cx - h * 0.5, y: padTop, w: h, h: h });
+  }
+
   return {
     bottom: padTop + h + 12,
-    backRect: { x: 14, y: padTop, w: h, h: h }
+    backRect: { x: 14, y: padTop, w: h, h: h },
+    btns: btns
   };
 }
 
@@ -329,7 +403,8 @@ function foot(ctx, W, top, opt) {
 
   y += 12.5 * 1.4 + 11;
 
-  /* 作者印：28×28，朱框 + 48 坐标系线稿 */
+  /* 作者印：28×28，朱框 + 48 坐标系线稿；opt.sealTop 可直接钉死位置 */
+  if (opt.sealTop != null) y = opt.sealTop;
   const sx = W * 0.5 - 14;
   ctx.save();
   ctx.fillStyle = T.sealPaper || 'rgba(255,254,251,.6)';
@@ -354,6 +429,8 @@ function foot(ctx, W, top, opt) {
 
   y += 28 + 9;
 
+  if (opt.verY != null) y = opt.verY;
+
   ctx.save();
   ctx.globalAlpha = 0.5;
   ctx.font = T.sans(9, 600);
@@ -369,6 +446,7 @@ module.exports = {
   VER_LINE: VER_LINE,
   baseline: baseline,
   head: head,
+  iconBtn: iconBtn,
   section: section,
   cardRow: cardRow,
   chevron: chevron,
