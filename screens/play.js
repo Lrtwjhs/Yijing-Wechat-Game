@@ -9,6 +9,7 @@ const Sound = require('../core/sound.js');
 const Rank = require('../engine/rank.js');
 const Persona = require('../engine/persona.js');
 const Respond = require('../engine/respond.js');
+const Store = require('../core/store.js');
 const GAMES = require('../core/games.js').GAMES;
 
 const SAVE_PREFIX = 'yj_save_v1_';
@@ -46,6 +47,8 @@ function Play(app, gameId, opts) {
   this.waitOn = false;
   this.waitSent = 0;
   this.waitMv = -1;
+  this.leaveLocked = false;
+  this.leaveLockMsg = '';
   this.engine = null;
 
   if (!this.mod) return;
@@ -79,8 +82,12 @@ Play.prototype.resetOffers = function () {
   this.aiOfferLeft = { resign: 3, draw: 3, surrender: 3 };
 };
 
+/* 存档键与 App 版同构：uid | 棋种 | 档位 | 执子。
+   分账号、分档位各存一份，换人换档都从空局开始，不会互相顶掉。 */
 Play.prototype.saveKey = function () {
-  return SAVE_PREFIX + this.gameId + '_' + this.side;
+  let uid = 'guest';
+  try { uid = Store.active() || 'guest'; } catch (e) { uid = 'guest'; }
+  return SAVE_PREFIX + uid + '|' + this.gameId + '|' + this.levelN + '|' + this.side;
 };
 
 /* ---------- 引擎上下文：把 App 版 ctx 的那套契约在本屏实现 ---------- */
@@ -145,7 +152,11 @@ Play.prototype.makeCtx = function () {
       self.saveNow();
     },
     lockOffer: function () {},
-    lockLeave: function () {},
+    /* 数棋等场景临时禁足：离场时先给一句提示，不弹确认 */
+    lockLeave: function (on, msg) {
+      self.leaveLocked = !!on;
+      self.leaveLockMsg = msg || '';
+    },
     aiAsk: function (kind) { self.aiAsk(kind); },
     confirm: function (title, msg, okText, onOk, cancelText) {
       self.askBox = {
@@ -1005,12 +1016,12 @@ Play.prototype.onTap = function (x, y) {
     for (let i = 0; i < hs.length; i++) {
       const h = hs[i];
       if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
-      if (h.type === 'back') { this.app.back(); return true; }
+      if (h.type === 'back') { this.askLeave(false); return true; }
       if (h.type === 'persona') { this.togglePersona(); return true; }
       if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
       if (h.type === 'offer') { this.openMore(); return true; }
       if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
-      if (h.type === 'home') { this.app.home(); return true; }
+      if (h.type === 'home') { this.askLeave(true); return true; }
     }
     return true;
   }
@@ -1021,7 +1032,7 @@ Play.prototype.onTap = function (x, y) {
     const h = hits[i];
     if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
 
-    if (h.type === 'back') { this.app.back(); return true; }
+    if (h.type === 'back') { this.askLeave(false); return true; }
     if (h.type === 'snd') {
       const m = Sound.toggle();
       this.app.toast(m ? '音效已关闭' : '音效已开启');
@@ -1037,12 +1048,7 @@ Play.prototype.onTap = function (x, y) {
       return true;
     }
     if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
-    if (h.type === 'home') {
-      const self = this;
-      this.ctx.confirm('归返大厅', '此局尚未终了 · 离去可自续弈处接着再下。', '归返',
-        function () { self.app.home(); }, '取消');
-      return true;
-    }
+    if (h.type === 'home') { this.askLeave(true); return true; }
   }
 
   /* 控制条：按布局里记下的 id 分派 */
@@ -1232,6 +1238,34 @@ Play.prototype.afterReply = function (kind, accepted) {
     try { if (self.engine && self.engine.endByAiOffer) self.engine.endByAiOffer(kind); } catch (e) {}
     self.app.invalidate();
   }, d);
+};
+
+/* 离开对局：未终了先问一句，已终局直接走；数棋中禁足（同 App 版 askLeave）。
+   访客不留存档，文案与之不同。 */
+Play.prototype.leaveMsg = function () {
+  let uid = '';
+  try { uid = Store.active(); } catch (e) { uid = ''; }
+  return uid ? '此局尚未终了 · 离去可自续弈处接着再下。'
+    : '此局尚未终了 · 访客不留存档，离去即弃。';
+};
+Play.prototype.askLeave = function (toHome) {
+  const self = this;
+  if (this.leaveLocked) {
+    this.app.toast(this.leaveLockMsg || '正在数棋 · 请先完成数子。');
+    return;
+  }
+  if (this.over) { if (toHome) this.app.home(); else this.app.back(); return; }
+  this.askBox = {
+    title: '离开对局',
+    msg: (toHome ? '归返大厅？' : '') + this.leaveMsg(),
+    okText: '离开',
+    cancelText: '取消',
+    onOk: function () {
+      self.saveNow();          /* 留档，回来可选续弈 */
+      if (toHome) self.app.home(); else self.app.back();
+    }
+  };
+  this.app.invalidate();
 };
 
 /* 出栈时收尾：拆掉引擎里的定时器与思考态，避免离开后仍在跑 */
