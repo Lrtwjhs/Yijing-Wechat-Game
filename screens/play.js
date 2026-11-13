@@ -159,6 +159,8 @@ Play.prototype.makeCtx = function () {
 
 Play.prototype.boot = function () {
   const self = this;
+  /* 先把存档提到内存：引擎建局会走 ctx.newGame 清档重开，晚读就只剩空局 */
+  this.pending = this.readSave();
   const ctx = this.makeCtx();
   this.ctx = ctx;
   this.engine = this.mod.create({
@@ -167,13 +169,52 @@ Play.prototype.boot = function () {
   });
   this.thinking = false;
   this.tip = this.tip || '轮到你落子';
-  this.saveNow();
+
+  /* 有上回未终了的存档：先问续弈，答「新局」才真正弃档。 */
+  if (this.pending) {
+    this.askBox = {
+      title: '续 弈 前 局',
+      msg: '此局尚未终了 · 是否接着上回的手数继续？',
+      okText: '续弈',
+      cancelText: '新局',
+      primary: true,
+      onOk: function () {
+        if (self.resume()) {
+          self.say = null;
+          self.app.invalidate();
+        } else {
+          self.app.toast('存档不可用 · 已开新局');
+          self.pending = null;
+          self.saveNow();
+        }
+      },
+      onCancel: function () {
+        self.pending = null;
+        self.clearSave();
+        self.saveNow();
+      }
+    };
+  } else {
+    this.saveNow();
+  }
 
   /* 对手性情：把本局的档位、情绪、棋种交给台词层，开局先说一句 */
   Persona.attach({ levelN: this.levelN, mood: this.mood, gameId: this.gameId });
   const self2 = this;
   setTimeout(function () { self2.speak(Persona.hello()); }, 520);   /* 等首帧铺好再开口 */
   this.startTicker();
+};
+
+/* 读存档：要带引擎快照、且已经下过手，空局不打扰 */
+Play.prototype.readSave = function () {
+  try {
+    const st = wx.getStorageSync(this.saveKey());
+    if (st && st.e && (st.mv | 0) > 0) return st;
+  } catch (e) {}
+  return null;
+};
+Play.prototype.hasSave = function () {
+  return !!(this.pending || this.readSave());
 };
 
 /* ---------- 存档 ---------- */
@@ -183,6 +224,9 @@ Play.prototype.saveNow = function () {
     wx.setStorageSync(this.saveKey(), {
       e: this.engine.snapshot(),
       lv: this.levelN,
+      mv: this.engine.moves ? this.engine.moves() : 0,   /* 手数：空局不弹续弈 */
+      o: { p: this.offerLeft, a: this.aiOfferLeft },   /* 双方礼数余量随局存档 */
+      m: { m: this.mood.m, s: this.mood.s, still: this.mood.still, play: this.mood.play },
       ts: Date.now()
     });
   } catch (e) {}
@@ -194,10 +238,26 @@ Play.prototype.clearSave = function () {
 
 Play.prototype.resume = function () {
   try {
-    const st = wx.getStorageSync(this.saveKey());
-    if (!st || !st.e || !this.engine || !this.engine.restore) return false;
+    const st = this.pending || this.readSave();
+    if (!st || !this.engine || !this.engine.restore) return false;
     if (st.lv) this.levelN = st.lv;
-    return this.engine.restore(st.e) !== false;
+    /* 旧存档没有 o 字段：礼数余量按满额处理，与当时行为一致 */
+    if (st.o) {
+      if (st.o.p) this.offerLeft = { resign: st.o.p.resign | 0, draw: st.o.p.draw | 0, surrender: st.o.p.surrender | 0 };
+      if (st.o.a) this.aiOfferLeft = { resign: st.o.a.resign | 0, draw: st.o.a.draw | 0, surrender: st.o.a.surrender | 0 };
+    }
+    /* 情绪：接回上回的心绪，旧档无此字段则保持新局默认 */
+    if (st.m) {
+      const mm = st.m;
+      if (typeof mm.m === 'number') this.mood.m = Math.max(-1, Math.min(1, mm.m));
+      this.mood.s = (mm.s === null || mm.s === undefined) ? null : (Number(mm.s) || 0);
+      if (typeof mm.still === 'number') this.mood.still = Math.max(0, mm.still | 0);
+      if (typeof mm.play === 'number') this.mood.play = Math.max(0, mm.play | 0);
+    }
+    const ok = this.engine.restore(st.e) !== false;
+    this.pending = null;
+    if (ok) this.saveNow();     /* 续上后立刻落一次盘，宁可多写一次也不丢档 */
+    return ok;
   } catch (e) {
     return false;
   }
