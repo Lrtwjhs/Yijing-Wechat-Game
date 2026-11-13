@@ -214,7 +214,7 @@ function create(o) {
       let y = m.y;
       if (board[y * N + x] !== EMPTY) {
         const k = board.indexOf(EMPTY);
-        if (k < 0) { finish('和棋 · 棋逢对手', '棋盘已满', 'draw'); return; }
+        if (k < 0) { finish('和棋 · 势均力敌', '棋盘已满', 'draw'); return; }
         x = k % N;
         y = (k / N) | 0;
       }
@@ -226,10 +226,10 @@ function create(o) {
       if (ctx.tap) ctx.tap('place');
       if (ctx.vibrate) ctx.vibrate(18);
       if (isWin(x, y, ai)) {
-        finish('惜败 · 一着之差', '共 ' + (savedBase + history.length + 1) + ' 手 · AI 成五', 'lose');
+        finish('惜败 · 一子之差', '共 ' + (savedBase + history.length + 1) + ' 手 · AI 成五', 'lose');
         return;
       }
-      if (moves >= N * N) { finish('和棋 · 棋逢对手', '棋盘已满', 'draw'); return; }
+      if (moves >= N * N) { finish('和棋 · 势均力敌', '棋盘已满', 'draw'); return; }
       say('轮到你落子 · ' + myName);
       if (ctx.save) ctx.save();
     }, Math.max(60, Rank.tempo(level) * 0.35));
@@ -262,7 +262,7 @@ function create(o) {
       finish('胜利 · 五子连珠', '共 ' + (savedBase + history.length) + ' 手 · 你成五', 'win');
       return;
     }
-    if (moves >= N * N) { finish('和棋 · 棋逢对手', '棋盘已满', 'draw'); return; }
+    if (moves >= N * N) { finish('和棋 · 势均力敌', '棋盘已满', 'draw'); return; }
     if (ctx.save) ctx.save();
     aiTurn();
   }

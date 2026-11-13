@@ -1275,7 +1275,7 @@ Play.prototype.aiAsk = function (kind) {
   const said = Persona.press(kind, { s: s0 });
   if (said) this.speak(said);
 
-  const delay = said && this.say ? this.say.dur : 0;
+  const delay = said ? this.holdOf(said) : 0;
   setTimeout(function () {
     if (self.over) return;
     const isDraw = kind === 'draw';
@@ -1298,7 +1298,7 @@ Play.prototype.afterReply = function (kind, accepted) {
   const self = this;
   const q = Persona.reply(kind, accepted);
   if (q) this.speak(q);
-  const d = q && this.say ? this.say.dur : 0;
+  const d = q ? this.holdOf(q) : 0;
   setTimeout(function () {
     if (!accepted || self.over) return;
     try { if (self.engine && self.engine.endByAiOffer) self.engine.endByAiOffer(kind); } catch (e) {}
@@ -1353,6 +1353,7 @@ Play.prototype.destroy = function () {
 const SAY_MAX = 25;
 const SAY_MS_MIN = 1900;
 const SAY_MS_MAX = 4300;
+const SAY_HOLD_MAX = 2400;         /* 台词后接弹窗/裁判的最长等待：观感上不拖节奏 */
 const SAY_H = 12.5 * 1.4 + 4;      /* padding 2/2 + 行盒 17.5 */
 const SAY_FADE = 240;
 
@@ -1364,6 +1365,13 @@ Play.prototype.speak = function (text) {
   const dur = SAY_MS_MIN + (SAY_MS_MAX - SAY_MS_MIN) * (n / SAY_MAX);
   this.say = { text: t, born: Date.now(), dur: dur };
   this.app.invalidate();
+};
+
+/* 台词作「前置铺垫」时的等待：读完大半即可推进，不让人干等满 4 秒（同 App 版 personaHold） */
+Play.prototype.holdOf = function (text) {
+  const n = Math.min(String(text == null ? '' : text).length, SAY_MAX);
+  const dur = SAY_MS_MIN + (SAY_MS_MAX - SAY_MS_MIN) * (n / SAY_MAX);
+  return Math.min(dur, SAY_HOLD_MAX);
 };
 
 /* 三十秒一拍：先由对手评估是否主动发起礼数，无礼数可提才轮到闲话。
