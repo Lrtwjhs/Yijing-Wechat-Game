@@ -382,11 +382,12 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
 Play.prototype.getBtns = function () {
   if (this.engine && this.engine.actions) return this.engine.actions();
   const e = this.engine;
+  /* 与 App 版四棋控条一致：只有悔棋 / 提示 / 重开三键；
+     礼数在顶栏的 Σ 图标里，不占控条（围棋的停一手与形势由棋种自带 actions） */
   return [
     { id: 'undo', label: '悔棋', on: !!(e && e.canUndo && e.canUndo()) },
     { id: 'hint', label: '提示', on: !!(e && e.canHint && e.canHint()) },
-    { id: 'restart', label: '重开', on: !this.thinking },
-    { id: 'more', label: '礼数', on: !this.over }
+    { id: 'restart', label: '重开', on: !this.thinking }
   ];
 };
 
