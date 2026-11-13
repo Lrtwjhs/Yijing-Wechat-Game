@@ -28,6 +28,8 @@ function Play(app, gameId, opts) {
   /* 礼数：每局各类三次，同类再次发起须过冷却（短局 30 秒、长局 60 秒，同 App 版） */
   this.offerLeft = { resign: 3, draw: 3, surrender: 3 };
   this.offerLast = { resign: 0, draw: 0, surrender: 0 };
+  /* 对手自己的礼数余量：与玩家那套分开计数，只用于展示与对手主动发起 */
+  this.aiOfferLeft = { resign: 3, draw: 3, surrender: 3 };
   /* 对手台词气泡：单行胶囊 + 甩向 AI 名的尾巴，展示时长按字数 1.9~4.3 秒 */
   this.say = null;
   this.sayTimer = null;
@@ -73,6 +75,7 @@ Play.prototype.offerWait = function (k) {
 Play.prototype.resetOffers = function () {
   this.offerLeft = { resign: 3, draw: 3, surrender: 3 };
   this.offerLast = { resign: 0, draw: 0, surrender: 0 };
+  this.aiOfferLeft = { resign: 3, draw: 3, surrender: 3 };
 };
 
 Play.prototype.saveKey = function () {
@@ -533,7 +536,12 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   const rowH = 48, rowGap = 9;
   const btnH = 42;
   const listTop = 16;
-  const ch = padTop + titleH + subH + listTop + b.menu.length * (rowH + rowGap) - rowGap + 14 + btnH + padBottom;
+  /* 对手余策：纯展示三格，与 App 版 .oai 同位置（按钮上方） */
+  const aiKeys = b.keys || [];
+  const aiCellH = 46, aiGap = 8;
+  const aiBlockH = aiKeys.length ? (22 + 11 + aiCellH + 16) : 0;
+  const ch = padTop + titleH + subH + listTop + b.menu.length * (rowH + rowGap) - rowGap
+    + aiBlockH + 14 + btnH + padBottom;
   const cx = (W - cw) * 0.5;
   const cy = (H - ch) * 0.5;
   const innerW = cw - padX * 2;
@@ -589,6 +597,47 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   }
 
   const btnY = cy + ch - padBottom - btnH;
+
+  /* 对手余策：居中细线小标题 + 等分三格（名 + 余 N） */
+  if (aiKeys.length) {
+    const aiTop = btnY - 14 - aiBlockH;
+    ctx.textAlign = 'center';
+    ctx.font = T.serif(11.5, 400);
+    ctx.fillStyle = T.ink2;
+    const label = 'AI · 余 策';
+    const lw = UI.measureSpaced(ctx, label, 2);
+    UI.drawSpacedText(ctx, label, cx + cw * 0.5, aiTop + 15, 2, 'center');
+    ctx.strokeStyle = T.line;
+    ctx.lineWidth = 1;
+    const lineY = aiTop + 11;
+    const gapX = lw * 0.5 + 12;
+    ctx.beginPath();
+    ctx.moveTo(cx + padX, lineY);
+    ctx.lineTo(cx + cw * 0.5 - gapX, lineY);
+    ctx.moveTo(cx + cw * 0.5 + gapX, lineY);
+    ctx.lineTo(cx + padX + innerW, lineY);
+    ctx.stroke();
+
+    const cellW = (innerW - aiGap * (aiKeys.length - 1)) / aiKeys.length;
+    const cellY = aiTop + 22 + 11;
+    for (let i = 0; i < aiKeys.length; i++) {
+      const k = aiKeys[i];
+      const def = OFFER_DEFS.filter(function (d) { return d.k === k; })[0] || { n: k };
+      const x = cx + padX + i * (cellW + aiGap);
+      UI.fillRoundRect(ctx, x, cellY, cellW, aiCellH, 12, T.paper);
+      UI.strokeRoundRect(ctx, x, cellY, cellW, aiCellH, 12, T.line, 1);
+      ctx.textAlign = 'center';
+      ctx.font = T.serif(12.5, 700);
+      ctx.fillStyle = T.ink;
+      UI.drawSpacedText(ctx, def.n, x + cellW * 0.5, cellY + 18, 1.5, 'center');
+      ctx.font = T.sans(11, 400);
+      ctx.fillStyle = T.ink2;
+      UI.drawSpacedText(ctx, '余 ' + Math.max(0, this.aiOfferLeft[k] | 0),
+        x + cellW * 0.5, cellY + 35, 0.5, 'center');
+    }
+    ctx.textAlign = 'left';
+  }
+
   this.menuCancel = { x: cx + padX, y: btnY, w: innerW, h: btnH };
   UI.fillRoundRect(ctx, this.menuCancel.x, btnY, innerW, btnH, 13, T.paper);
   UI.strokeRoundRect(ctx, this.menuCancel.x, btnY, innerW, btnH, 13, T.line, 1);
@@ -962,18 +1011,21 @@ const OFFER_DEFS = [
 Play.prototype.openMore = function () {
   const e = this.engine;
   let menu;
+  let keys;
   let title = '策 略';
   let msg = '每局最多三次 · 由对手定夺';
   if (e && e.moreMenu) {
     /* 棋种自带的礼数项（围棋只有认输与求和） */
     const raw = e.moreMenu();
     const self = this;
+    keys = [];
     menu = raw.map(function (it) {
       const def = OFFER_DEFS.filter(function (d) { return d.n === it.text; })[0];
       const k = def ? def.k : '';
       const left = k ? self.offerLeft[k] : 3;
       const wait = k ? self.offerWait(k) : 0;
       const usable = !self.over && left > 0 && wait <= 0;
+      if (k) keys.push(k);
       return {
         text: it.text, desc: def ? def.d : '',
         extra: k ? ('余 ' + left + (wait > 0 && !self.over && left > 0 ? ' · 候 ' + wait + ' 秒' : '')) : '',
@@ -983,6 +1035,7 @@ Play.prototype.openMore = function () {
     });
   } else {
     const self = this;
+    keys = OFFER_DEFS.map(function (d) { return d.k; });
     menu = OFFER_DEFS.map(function (def) {
       const left = self.offerLeft[def.k];
       const wait = self.offerWait(def.k);
@@ -995,7 +1048,7 @@ Play.prototype.openMore = function () {
       };
     });
   }
-  this.askBox = { title: title, msg: msg, menu: menu, cancelText: '收 起' };
+  this.askBox = { title: title, msg: msg, menu: menu, keys: keys, cancelText: '收 起' };
   this.app.invalidate();
 };
 
