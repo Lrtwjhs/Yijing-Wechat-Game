@@ -7,6 +7,7 @@ const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const Sound = require('../core/sound.js');
 const Rank = require('../engine/rank.js');
+const Persona = require('../engine/persona.js');
 const GAMES = require('../core/games.js').GAMES;
 
 const SAVE_PREFIX = 'yj_save_v1_';
@@ -27,6 +28,15 @@ function Play(app, gameId, opts) {
   /* 礼数：每局各类三次，同类再次发起须过冷却（短局 30 秒、长局 60 秒，同 App 版） */
   this.offerLeft = { resign: 3, draw: 3, surrender: 3 };
   this.offerLast = { resign: 0, draw: 0, surrender: 0 };
+  /* 对手台词气泡：单行胶囊 + 甩向 AI 名的尾巴，展示时长按字数 1.9~4.3 秒 */
+  this.say = null;
+  this.sayTimer = null;
+  this.sayTicker = null;
+  this.lastStrengthSeen = null;
+  this.lastTurnAt = 0;
+  this.keySaid = false;
+  this.lastFlatAt = 0;
+  this.thinkTimer = null;
   this.engine = null;
 
   if (!this.mod) return;
@@ -77,6 +87,7 @@ Play.prototype.makeCtx = function () {
     youCap: '你',
     thinking: function (on) {
       self.thinking = !!on;
+      self.armThink(!!on);       /* 单次思考超 3 秒才开口，收子即收声 */
       self.app.invalidate();
     },
     status: function (t) {
@@ -89,6 +100,7 @@ Play.prototype.makeCtx = function () {
         line: pickLine(result === 'win' ? WIN_LINES : (result === 'draw' ? DRAW_LINES : LOSE_LINES))
       };
       self.clearSave();
+      self.speak(Persona.bye(result));
       self.app.invalidate();
     },
     note: function (text) {
@@ -141,6 +153,12 @@ Play.prototype.boot = function () {
   this.thinking = false;
   this.tip = this.tip || '轮到你落子';
   this.saveNow();
+
+  /* 对手性情：把本局的档位、情绪、棋种交给台词层，开局先说一句 */
+  Persona.attach({ levelN: this.levelN, mood: this.mood, gameId: this.gameId });
+  const self2 = this;
+  setTimeout(function () { self2.speak(Persona.hello()); }, 520);   /* 等首帧铺好再开口 */
+  this.startTicker();
 };
 
 /* ---------- 存档 ---------- */
@@ -193,7 +211,10 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
   /* 路数胶囊条（仅围棋）：胶囊 24 + 下距 10，置于信息行之上 */
   const segs = (this.engine && this.engine.segments) ? this.engine.segments() : [];
   const segH = segs.length ? 34 : 0;
+  /* 状态区下限：除圆点(14)与状态行(19)外，还要容下对手台词气泡
+     （胶囊 21.5 + 尾巴余量 12），否则气泡只能压住信息行 */
   const statusMin = 44;
+  const bubbleNeed = 34;
   /* 落款区实际内容高：归返钮 46 + 诗句 17.5 + 印上距 11 + 印 28 + 版本上距 5 + 版本 13 */
   const footNeed = 46 + 17.5 + 11 + 28 + 5 + 13;
 
@@ -201,7 +222,7 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
   const avail = Math.max(0, mainBottom - headBottom);
 
   /* free（状态区＋落款区）的下限：状态区 ≥44、落款区容得下全部内容，按 flex 1:1.32 反推 */
-  const need = Math.max(statusMin * 2.32, footNeed * 2.32 / 1.32);
+  const need = Math.max(statusMin * 2.32, footNeed * 2.32 / 1.32) + bubbleNeed;
 
   /* 棋盘宽：free = avail − (信息行 + bh + 控条) ≥ need，而 bh = bw × k，
      故 bw ≤ (avail − 控条 − 信息行 − need) / k —— 除以高宽比，不是 1+k */
@@ -268,6 +289,7 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
     dotsCY: dotsCY, dotsX: W * 0.5 - (14 * 5 + 11 * 4) * 0.5,
     statusBase: statusBase, statusY: statusBase,
     caption: { x: padX + 2, y: capTop + 2 + 14, w: availW - 4 },
+    capTop: capTop,
     segs: segs, segY: capTop - segH + 2, segH: 24,
     board: { x: bx, y: by, w: bw, h: bh },
     btns: btns,
@@ -430,6 +452,9 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   P.homeBtn(ctx, W * 0.5, L.btnCY);
   hits.push({ type: 'home', x: W * 0.5 - 23, y: L.btnCY - 23, w: 46, h: 46 });
   P.foot(ctx, W, L.lineY, { poem: '人 生 如 棋 · 落 子 慎 悔', sealTop: L.sealTop, verY: L.verY });
+
+  /* ---- 对手台词气泡：压在棋盘之上、浮层之下 ---- */
+  this.drawSay(ctx, W, L);
 
   /* ---- 浮层：结算在下、礼数与确认在上（终局后仍可开礼数） ---- */
   if (this.over && !this.over.hidden) this.drawOver(ctx, W, H);
@@ -1033,10 +1058,164 @@ Play.prototype.doOffer = function (kind) {
 
 /* 出栈时收尾：拆掉引擎里的定时器与思考态，避免离开后仍在跑 */
 Play.prototype.destroy = function () {
+  if (this.sayTicker) { clearInterval(this.sayTicker); this.sayTicker = null; }
+  if (this.sayTimer) { clearTimeout(this.sayTimer); this.sayTimer = null; }
+  if (this.thinkTimer) { clearTimeout(this.thinkTimer); this.thinkTimer = null; }
+  try { Persona.detach(); } catch (e) {}
   try {
     if (this.engine && this.engine.destroy) this.engine.destroy();
   } catch (e) {}
 };
+
+/* ---------- 对手台词 ----------
+   App 版由 shell.js 的 say() 驱动：截断 25 字、按字数算 1.9~4.3 秒、到点收声。
+   气泡外形对自 #persona：圆角胶囊 + 一支从底缘甩向 AI 名的尾巴，单行不折。 */
+const SAY_MAX = 25;
+const SAY_MS_MIN = 1900;
+const SAY_MS_MAX = 4300;
+const SAY_H = 12.5 * 1.4 + 4;      /* padding 2/2 + 行盒 17.5 */
+const SAY_FADE = 240;
+
+Play.prototype.speak = function (text) {
+  if (!text || !Persona.isOn()) return;
+  let t = String(text);
+  if (t.length > SAY_MAX) t = t.slice(0, SAY_MAX) + '…';
+  const n = Math.min(t.length, SAY_MAX);
+  const dur = SAY_MS_MIN + (SAY_MS_MAX - SAY_MS_MIN) * (n / SAY_MAX);
+  this.say = { text: t, born: Date.now(), dur: dur };
+  this.app.invalidate();
+};
+
+/* 三十秒一拍：拐点 > 关键点 > 平淡 > 情绪 > 随机，一次只开一句。
+   与 App 版 shell.js 的 offerTicker 同优先级、同冷却，礼数弹窗不在此列。 */
+Play.prototype.startTicker = function () {
+  const self = this;
+  if (this.sayTicker) clearInterval(this.sayTicker);
+  this.sayTicker = setInterval(function () {
+    if (self.over || self.askBox) return;
+    const e = self.engine;
+    let s0 = 0, mv = 0;
+    try { s0 = e && e.strength ? e.strength() : 0; } catch (err) { s0 = 0; }
+    try { mv = e && e.moves ? e.moves() : 0; } catch (err) { mv = 0; }
+
+    const now = Date.now();
+    let said = null;
+    if (self.lastStrengthSeen !== null && Math.abs(s0 - self.lastStrengthSeen) >= 0.25
+      && now - self.lastTurnAt >= 60000) {
+      self.lastTurnAt = now;
+      said = Persona.turn({ s: s0, moves: mv });
+    }
+    if (!said && !self.keySaid && Math.abs(s0) >= 0.72) {
+      const k = Persona.key({ s: s0, moves: mv });
+      if (k) { self.keySaid = true; said = k; }
+    }
+    if (!said && (self.mood.still | 0) >= 4 && now - self.lastFlatAt >= 90000) {
+      self.lastFlatAt = now;
+      said = Persona.flat({ s: s0, moves: mv });
+    }
+    if (!said) said = Persona.drift({ s: s0, moves: mv });
+    if (!said && Math.random() < 0.18) said = Persona.random({ s: s0, moves: mv });
+    if (said) self.speak(said);
+    self.lastStrengthSeen = s0;
+  }, 30000);
+};
+
+/* 长考：AI 单次思考超过 3 秒才开口，免得把「在算」当卡顿 */
+Play.prototype.armThink = function (on) {
+  const self = this;
+  if (this.thinkTimer) { clearTimeout(this.thinkTimer); this.thinkTimer = null; }
+  if (!on || !Persona.isOn()) return;
+  this.thinkTimer = setTimeout(function () {
+    self.thinkTimer = null;
+    if (!self.thinking || self.over) return;
+    self.speak(Persona.think());
+  }, 3000);
+};
+
+Play.prototype.drawSay = function (ctx, W, L) {
+  const s = this.say;
+  if (!s) return;
+  const age = Date.now() - s.born;
+  if (age > s.dur + SAY_FADE) { this.say = null; return; }
+
+  let alpha = 1;
+  if (age < SAY_FADE) alpha = age / SAY_FADE;
+  else if (age > s.dur) alpha = Math.max(0, 1 - (age - s.dur) / SAY_FADE);
+  if (alpha <= 0) { this.say = null; return; }
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  ctx.font = T.serif(12.5, 400);
+  const tw = UI.measureSpaced(ctx, s.text, 0.5);
+  const w = Math.min(tw + 14, W * 0.86);
+  const h = SAY_H;
+  const r = Math.min(h / 2, 13);
+
+  /* 锚点：信息行右端的 AI 名中部 */
+  const aiW = UI.measureSpaced(ctx, 'AI', 1);
+  const tipX0 = W - 18 - aiW * 0.5;
+  const srBottom = L.statusBase + 5;
+  const rrTop = (L.capTop != null ? L.capTop : L.caption.y - 16) + 2;
+
+  /* 垂直：状态行底与信息行顶之间几何居中，压到状态行时下移 */
+  /* 上界：气泡底不越过信息行顶（负值说明空间不足，此时退回压状态行） */
+  const roomTop = rrTop - h - 2;
+  let top = (srBottom + rrTop) * 0.5 - h * 0.5;
+  if (roomTop >= srBottom + 3) top = Math.max(srBottom + 3, Math.min(top, roomTop));
+  else top = Math.min(srBottom + 3, rrTop - h + 4);   /* 实在放不下：贴着状态行下沿 */
+
+  /* 水平：右缘贴近 AI 名左上方约 24px，不越出安全边 */
+  const wantRight = Math.min(tipX0 + r - 24, W - 12);
+  const x = Math.max(12, wantRight - w);
+
+  /* 尾巴：底缘取外侧根点与内侧根点，尖端落到 AI 名上沿 */
+  const hw = Math.max(3.5, Math.min(6, w * 0.5 - r - 2));
+  const inset = Math.max(0, Math.min(8, w - 2 * r - 2 * hw - 1));
+  const onRight = tipX0 >= x + w * 0.5;
+  const xo = onRight ? (x + w - r - inset) : (x + r + inset);
+  const xi = onRight ? xo - 2 * hw : xo + 2 * hw;
+  const tipX = Math.max(x + 6, Math.min(tipX0, x + w - 6));
+  const tipY = Math.max(top + h + 9, Math.min(rrTop, top + h + 20));
+
+  ctx.beginPath();
+  ctx.moveTo(x + r, top);
+  ctx.lineTo(x + w - r, top);
+  ctx.arcTo(x + w, top, x + w, top + r, r);
+  ctx.lineTo(x + w, top + h - r);
+  ctx.arcTo(x + w, top + h, x + w - r, top + h, r);
+  ctx.lineTo(xo, top + h);
+  ctx.lineTo(tipX, tipY);
+  ctx.lineTo(xi, top + h);
+  ctx.lineTo(x + r, top + h);
+  ctx.arcTo(x, top + h, x, top + h - r, r);
+  ctx.lineTo(x, top + r);
+  ctx.arcTo(x, top, x + r, top, r);
+  ctx.closePath();
+  ctx.fillStyle = T.bubbleBg;
+  ctx.fill();
+  ctx.strokeStyle = T.bubbleLine;
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  /* 文案：单行，超出按胶囊内宽裁切 */
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 3, top, w - 6, h);
+  ctx.clip();
+  ctx.font = T.serif(12.5, 400);
+  ctx.fillStyle = T.bubbleText;
+  UI.drawSpacedText(ctx, s.text, x + 6, baselineOf(top, 12.5), 0.5, 'left');
+  ctx.restore();
+
+  ctx.restore();
+};
+
+/* 行盒基线：与 core/page.js 的 baseline 同式 */
+function baselineOf(top, size, lh) {
+  const box = size * (lh || 1.4);
+  return top + (box - size) * 0.5 + size * 0.86;
+}
 
 /* 「执黑」→「黑方」，「执红」→「红方」 */
 function sideWord(name) {
@@ -1045,7 +1224,10 @@ function sideWord(name) {
 
 /* 思考中的三点是逐帧动画，需主循环持续重绘 */
 Play.prototype.animating = function () {
-  return !!this.thinking;
+  if (this.thinking) return true;
+  /* 气泡淡入淡出与展示期间需要持续重绘 */
+  if (this.say && Date.now() < this.say.born + this.say.dur + SAY_FADE) return true;
+  return false;
 };
 
 function inRect(x, y, r) {
