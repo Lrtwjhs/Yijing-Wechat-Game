@@ -23,7 +23,13 @@ function Sortition(app, gameId, levelN) {
   this.levelN = levelN | 0 || 3;
   this.hits = [];
   this.confirm = new Confirm();
+  this.born = Date.now();      /* 入场动效起点：两方行逐个错峰浮起 */
 }
+
+/* 入场未结束时保持逐帧重绘 */
+Sortition.prototype.animating = function () {
+  return UI.rising(this.born, 3);
+};
 
 Sortition.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = (safeTop || 0) + HEAD_H;
@@ -82,8 +88,16 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     P.who(ctx, W * 0.5, P.baseline(qy + 33 + 12 + 17.5 + 12, 14) - 2, Store.short(u.name));
   }
 
-  /* ---- 两方或多方 ---- */
-  for (let i = 0; i < L.rows.length; i++) this._row(ctx, W, L.rows[i]);
+  /* ---- 两方或多方：逐个错峰浮起（App 版 srow 的 delay 为 i*60） ---- */
+  for (let i = 0; i < L.rows.length; i++) {
+    const rise = UI.rise(this.born, i);
+    /* 透明也照画：命中区先登记好，动效期间点下去也有反应 */
+    ctx.save();
+    ctx.globalAlpha *= rise.a;
+    ctx.translate(0, rise.dy);
+    this._row(ctx, W, L.rows[i]);
+    ctx.restore();
+  }
 
   /* ---- 页脚：归返大厅 + 诗句 + 作者印 + 版本行 ---- */
   const BX = W * 0.5;

@@ -34,7 +34,7 @@ function go(ctx, T) {
 function xiangqi(ctx, T) {
   S.circle(ctx, 24, 24, 15.5, T.card, T.ink, 1.7);
   ctx.save();
-  ctx.globalAlpha = 0.45;
+  ctx.globalAlpha *= 0.45;
   S.circle(ctx, 24, 24, 11.6, null, T.ink, 0.9);
   ctx.restore();
   ctx.save();
@@ -49,7 +49,7 @@ function xiangqi(ctx, T) {
 function chess(ctx, T) {
   S.circle(ctx, 24, 24, 15.5, T.card, T.ink, 1.7);
   ctx.save();
-  ctx.globalAlpha = 0.45;
+  ctx.globalAlpha *= 0.45;
   S.circle(ctx, 24, 24, 11.6, null, T.ink, 0.9);
   ctx.restore();
 

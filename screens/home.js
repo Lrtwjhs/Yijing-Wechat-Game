@@ -42,10 +42,16 @@ let hits = [];
 
 function Home() {
   this.scroll = 0;
+  this.born = Date.now();      /* 入场动效起点：卡片逐个错峰浮起（同 App 版 rise + delay） */
   /* 关于与版本沿革浮层：点朱印打开，压在最上层 */
   this.about = new About();
   this.aboutOn = false;
 }
+
+/* 入场未结束时保持逐帧重绘 */
+Home.prototype.animating = function () {
+  return UI.rising(this.born, GAMES.length);
+};
 
 /* ---------- 布局：一次算清，draw 与 onTap 共用 ---------- */
 Home.prototype.layout = function (W, H, safeTop, safeBottom) {
@@ -145,9 +151,15 @@ Home.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.fillStyle = T.ink2;
   UI.drawSpacedText(ctx, '选择棋局', padX + 2, L.labelBase, 8, 'left');
 
-  /* ---- 五棋卡片 ---- */
+  /* ---- 五棋卡片：逐个错峰 55ms 浮起 ---- */
   for (let i = 0; i < GAMES.length; i++) {
+    const r = UI.rise(this.born, i);
+    /* 透明也照画：命中区先登记好，动效期间点下去也有反应 */
+    ctx.save();
+    ctx.globalAlpha *= r.a;
+    ctx.translate(0, r.dy);
     this._card(ctx, L, i, GAMES[i]);
+    ctx.restore();
   }
 
   /* ---- 落款 ---- */
@@ -286,7 +298,7 @@ Home.prototype._card = function (ctx, L, i, g) {
 
   /* 右箭头 16×16，透明度 .4 */
   ctx.save();
-  ctx.globalAlpha = 0.4;
+  ctx.globalAlpha *= 0.4;
   ctx.translate(x + w - 18 - 16, y + (h - 16) * 0.5);
   S.strokePath(ctx, 'M6 3l5 5-5 5', T.ink2, 1.8, 'round', 'round');
   ctx.restore();

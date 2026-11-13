@@ -27,7 +27,13 @@ function Levels(app, gameId) {
   this.gameId = gameId;
   this.scroll = 0;
   this.hits = [];
+  this.born = Date.now();      /* 入场动效起点：五档逐个错峰浮起 */
 }
+
+/* 入场未结束时保持逐帧重绘 */
+Levels.prototype.animating = function () {
+  return UI.rising(this.born, LEVELS.length);
+};
 
 Levels.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = (safeTop || 0) + HEAD_H;
@@ -87,9 +93,15 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     P.who(ctx, W * 0.5, P.baseline(hy + 18.2 + 12, 14) - 2, Store.short(u.name));
   }
 
-  /* ---- 五档 ---- */
+  /* ---- 五档：逐个错峰 55ms 浮起 ---- */
   for (let i = 0; i < L.rows.length; i++) {
+    const r = UI.rise(this.born, i);
+    /* 透明也照画：命中区先登记好，动效期间点下去也有反应 */
+    ctx.save();
+    ctx.globalAlpha *= r.a;
+    ctx.translate(0, r.dy);
     this._row(ctx, W, L.rows[i]);
+    ctx.restore();
   }
 
   /* ---- 页脚 ---- */

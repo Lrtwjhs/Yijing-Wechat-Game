@@ -80,6 +80,34 @@ function easeOut(t) {
   return 1 - Math.pow(1 - t, 3);
 }
 
+/* ---------- 入场动效 ----------
+   对自 App 版 CSS `animation: rise .42s ease both` + 行内 `animation-delay: i*55ms`：
+   行自下方 10px 浮起并淡入。返回 { a: 透明度, dy: 下移量, done: 是否已结束 }，
+   调用方按 a/dy 自行 save/translate/restore。CSS 的 `ease` 约为
+   cubic-bezier(.25,.1,.25,1)，这里用同形三次曲线近似。 */
+const RISE_MS = 420;
+const RISE_DELAY = 55;
+const RISE_DY = 10;
+
+function easeStd(t) {
+  /* 三次贝塞尔的纵坐标近似：起步略缓、中段快、末段收 */
+  const u = 1 - t;
+  return 1 - (u * u * u * 0.62 + u * u * 0.3 + u * 0.08);
+}
+
+function rise(born, i) {
+  const t = (Date.now() - (born || 0) - (i || 0) * RISE_DELAY) / RISE_MS;
+  if (t <= 0) return { a: 0, dy: RISE_DY, done: false };
+  if (t >= 1) return { a: 1, dy: 0, done: true };
+  const e = easeStd(t);
+  return { a: e, dy: (1 - e) * RISE_DY, done: false };
+}
+
+/* 入场是否还在进行：屏内的 animating() 用它决定要不要继续逐帧重绘 */
+function rising(born, n) {
+  return Date.now() - (born || 0) < RISE_MS + (n || 0) * RISE_DELAY + 16;
+}
+
 module.exports = {
   roundRectPath: roundRectPath,
   fillRoundRect: fillRoundRect,
@@ -89,5 +117,7 @@ module.exports = {
   withShadow: withShadow,
   clamp: clamp,
   lerp: lerp,
-  easeOut: easeOut
+  easeOut: easeOut,
+  rise: rise,
+  rising: rising
 };

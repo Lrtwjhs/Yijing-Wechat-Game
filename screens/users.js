@@ -27,11 +27,17 @@ function Users(app, gameId) {
   this.gameId = gameId;
   this.managing = false;
   this.scroll = 0;
+  this.born = Date.now();     /* 入场动效起点：行逐个错峰浮起 */
   this.hits = [];
   this.form = null;          /* { mode:'create'|'edit', uid, value, err } */
   this.confirm = new Confirm();   /* 删除 / 改名的二次确认，与对局页同一形制 */
   this._kbBound = false;
 }
+
+/* 入场未结束时保持逐帧重绘（多算一行给「新增账号」） */
+Users.prototype.animating = function () {
+  return UI.rising(this.born, Store.list().length + 2);
+};
 
 Users.prototype._meta = function () {
   return GAME_NAMES[this.gameId] || { name: '对局', en: '' };
@@ -117,14 +123,22 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   /* ---- 首处分节 ---- */
   P.section(ctx, 22, L.contentY - 18, W - 44, '访 客', false);
 
-  /* ---- 行 ---- */
+  /* ---- 行：逐个错峰 55ms 浮起（分节行不参与计数） ---- */
+  let ri = 0;
   for (let i = 0; i < L.rows.length; i++) {
     const r = L.rows[i];
     if (r.kind === 'sec') {
       P.section(ctx, 22, r.y + 14, W - 44, r.text, true);
       continue;
     }
+    const rise = UI.rise(this.born, ri);
+    ri++;
+    /* 透明也照画：命中区先登记好，动效期间点下去也有反应 */
+    ctx.save();
+    ctx.globalAlpha *= rise.a;
+    ctx.translate(0, rise.dy);
     this._row(ctx, W, r);
+    ctx.restore();
   }
 
   /* ---- 页脚 ---- */
