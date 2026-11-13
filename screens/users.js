@@ -7,6 +7,7 @@ const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const Store = require('../core/store.js');
 const Sound = require('../core/sound.js');
+const Confirm = require('../core/confirm.js');
 
 const PADX = 18;
 const ROW_H = 89;
@@ -28,6 +29,7 @@ function Users(app, gameId) {
   this.scroll = 0;
   this.hits = [];
   this.form = null;          /* { mode:'create'|'edit', uid, value, err } */
+  this.confirm = new Confirm();   /* 删除 / 改名的二次确认，与对局页同一形制 */
   this._kbBound = false;
 }
 
@@ -131,6 +133,7 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.restore();
 
   if (this.form) this._drawForm(ctx, W, H);
+  else this.confirm.draw(ctx, W, H);     /* 改名 / 删除的二次确认压在最上层 */
 };
 
 Users.prototype._row = function (ctx, W, r) {
@@ -301,11 +304,37 @@ Users.prototype.submitForm = function () {
       this.closeForm();
       return;
     }
-  } else {
-    r = Store.rename(f.uid, name);
-    if (r.ok) { this.closeForm(); return; }
+    f.err = r.msg || '名字不合规';
+    this.app.invalidate();
+    return;
   }
-  f.err = r.msg || '名字不合规';
+
+  /* 改名：先校验，确认后才落库 —— 免得点了取消名字已经变了（同 App 版） */
+  const uid = f.uid;
+  const oldName = Store.short(Store.find(uid) ? Store.find(uid).name : '');
+  r = Store.validate(name, uid);
+  if (!r.ok) {
+    f.err = r.msg || '名字不合规';
+    this.app.invalidate();
+    return;
+  }
+  if (r.name === oldName) { this.closeForm(); return; }   /* 没改，不必多问 */
+  const self = this;
+  const newName = r.name;
+  this.closeForm();
+  this.confirm.open({
+    title: '改 换 名 号',
+    msg: '「' + oldName + '」将改作「' + newName + '」，战绩、存档与对局记录一并随行。',
+    okText: '确认改名',
+    cancelText: '取消',
+    primary: true,
+    onOk: function () {
+      const rr = Store.rename(uid, newName);
+      if (!rr.ok) { self.app.toast(rr.msg || '改名未成'); return; }
+      self.app.toast('「' + oldName + '」已改作「' + newName + '」');
+      self.app.invalidate();
+    }
+  });
   this.app.invalidate();
 };
 
@@ -328,11 +357,11 @@ Users.prototype._drawForm = function (ctx, W, H) {
 
   ctx.font = T.serif(20, 700);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '修 改 名 号', cx + cw * 0.5, cy + 26 + 20, 5, 'center');
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '改 换 名 号', cx + cw * 0.5, cy + 26 + 20, 5, 'center');
 
   ctx.font = T.sans(12, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, f.mode === 'create' ? '本机数据储存 · 名字最长 7 字' : '改名不影响战绩与续弈', cx + cw * 0.5, cy + 55, 1, 'center');
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '本机数据储存 · 名字最长 7 字' : '战绩与存档随账号保留 · 名字最长 7 字', cx + cw * 0.5, cy + 55, 1, 'center');
 
   /* 输入框 */
   const ix = cx + 24, iw = cw - 48, iy = cy + 78, ih = 46;
@@ -371,6 +400,13 @@ Users.prototype._drawForm = function (ctx, W, H) {
 
 /* ---------- 交互 ---------- */
 Users.prototype.onTap = function (x, y) {
+  /* 二次确认压在最上层，先吃掉点击 */
+  if (this.confirm.on()) {
+    this.confirm.tap(x, y);
+    this.app.invalidate();
+    return;
+  }
+
   if (this.form) {
     const r = this._formRects;
     if (!r) return;
@@ -422,22 +458,21 @@ Users.prototype._confirmDelete = function (uid) {
   const u = Store.find(uid);
   if (!u) return;
   const self = this;
-  wx.showModal({
+  this.confirm.open({
     title: '删 除 用 户',
-    content: '「' + Store.short(u.name) + '」的战绩、存档与对局记录将一并清除，不可恢复。',
-    confirmText: '删除',
+    msg: '「' + Store.short(u.name) + '」的战绩、存档与对局记录将一并清除，不可恢复。',
+    okText: '删除',
     cancelText: '取消',
-    success: function (res) {
-      if (res.confirm) {
-        Store.remove(uid);
-        self.app.invalidate();
-      }
+    onOk: function () {
+      Store.remove(uid);
+      self.app.invalidate();
     }
   });
+  this.app.invalidate();
 };
 
 Users.prototype.onDrag = function (dy) {
-  if (this.form) return;
+  if (this.form || this.confirm.on()) return;
   this.scroll = UI.clamp(this.scroll - dy, 0, this.L ? this.L.maxScroll : 0);
   this.app.invalidate();
 };
