@@ -1264,8 +1264,6 @@ Play.prototype.speak = function (text) {
   this.app.invalidate();
 };
 
-/* 三十秒一拍：拐点 > 关键点 > 平淡 > 情绪 > 随机，一次只开一句。
-   与 App 版 shell.js 的 offerTicker 同优先级、同冷却，礼数弹窗不在此列。 */
 /* 三十秒一拍：先由对手评估是否主动发起礼数，无礼数可提才轮到闲话。
    闲话优先级：拐点 > 关键点 > 平淡 > 情绪 > 随机，一次只开一句。
    与 App 版 shell.js 的 offerTicker 同序、同冷却。 */
@@ -1420,7 +1418,11 @@ Play.prototype.drawSay = function (ctx, W, L) {
   const aiW = UI.measureSpaced(ctx, 'AI', 1);
   const tipX0 = W - 18 - aiW * 0.5;
   const srBottom = L.statusBase + 5;
-  const rrTop = (L.capTop != null ? L.capTop : L.caption.y - 16) + 2;
+  /* 「首行内容顶」各棋不同：围棋最上面一行是 9/13/19 路胶囊条，其余是双方 cap 行。
+     气泡要夹在状态行与这一行之间，否则会压住胶囊条（App 版同此口径）。 */
+  const rrTop = (L.segs && L.segs.length && L.segY != null)
+    ? L.segY - 2
+    : (L.capTop != null ? L.capTop : L.caption.y - 16) + 2;
 
   /* 垂直：状态行底与信息行顶之间几何居中，压到状态行时下移 */
   /* 上界：气泡底不越过信息行顶（负值说明空间不足，此时退回压状态行） */
