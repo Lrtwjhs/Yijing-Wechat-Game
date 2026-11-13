@@ -1,0 +1,173 @@
+/* 弈境 · 微信小游戏入口
+   由小程序结构（App + Page + WXML/WXSS）改为单 Canvas 小游戏：
+   上屏画布由 wx.createCanvas() 取得，页面栈、界面绘制、命中检测全部自管。 */
+
+const T = require('./theme.js');
+const UI = require('./core/ui.js');
+const Home = require('./screens/home.js');
+const Play = require('./screens/play.js');
+
+/* ---------- 画布与屏幕参数 ---------- */
+const canvas = wx.createCanvas();
+const ctx = canvas.getContext('2d');
+
+function readWindow() {
+  let info;
+  try {
+    info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+  } catch (e) {
+    info = wx.getSystemInfoSync();
+  }
+  return {
+    W: info.windowWidth || info.screenWidth || 375,
+    H: info.windowHeight || info.screenHeight || 667,
+    DPR: info.pixelRatio || 2,
+    top: (info.safeArea && info.safeArea.top) || 0
+  };
+}
+
+let win = readWindow();
+
+function resizeCanvas() {
+  win = readWindow();
+  canvas.width = Math.round(win.W * win.DPR);
+  canvas.height = Math.round(win.H * win.DPR);
+  /* 每次重设尺寸都会清空变换矩阵，需重新缩放回逻辑像素 */
+  ctx.setTransform(win.DPR, 0, 0, win.DPR, 0, 0);
+  dirty = true;
+}
+
+/* ---------- 屏幕栈 ---------- */
+const stack = [];
+let dirty = true;
+
+/* ---------- 轻提示（小游戏无 wx.showToast 的稳定表现，自绘） ---------- */
+let toastText = '';
+let toastT = 0;
+const TOAST_LIFE = 1.35;
+
+const app = {
+  invalidate: function () {
+    dirty = true;
+  },
+  toast: function (text) {
+    toastText = text;
+    toastT = 0;
+    dirty = true;
+  },
+  openGame: function (id) {
+    if (id === 'gomoku') {
+      stack.push(new Play(app));
+      dirty = true;
+    } else {
+      app.toast('该棋种迁移中');
+    }
+  },
+  back: function () {
+    if (stack.length > 1) stack.pop();
+    dirty = true;
+  }
+};
+
+/* ---------- 渲染 ---------- */
+function drawToast() {
+  if (!toastText) return;
+  const W = win.W;
+  const H = win.H;
+  const u = W / 750;
+  let a = 1;
+  if (toastT < 0.12) a = toastT / 0.12;
+  else if (toastT > TOAST_LIFE - 0.3) a = Math.max(0, (TOAST_LIFE - toastT) / 0.3);
+
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.font = T.sans(26 * u, 400);
+  const tw = ctx.measureText(toastText).width;
+  const w = tw + 64 * u;
+  const h = 76 * u;
+  const x = (W - w) * 0.5;
+  const y = H * 0.76;
+  UI.fillRoundRect(ctx, x, y, w, h, 22 * u, 'rgba(26,26,26,.86)');
+  ctx.fillStyle = T.paper;
+  ctx.textAlign = 'center';
+  ctx.fillText(toastText, W * 0.5, y + h * 0.5 + 9 * u);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function render() {
+  const W = win.W;
+  const H = win.H;
+  const top = stack[stack.length - 1];
+  if (!top) return;
+
+  ctx.save();
+  top.draw(ctx, W, H, win.top);
+  ctx.restore();
+
+  drawToast();
+}
+
+let lastTs = 0;
+function loop(ts) {
+  const now = ts || Date.now();
+  const dt = lastTs ? Math.min(0.05, (now - lastTs) / 1000) : 0.016;
+  lastTs = now;
+
+  if (toastText) {
+    toastT += dt;
+    if (toastT >= TOAST_LIFE) toastText = '';
+    dirty = true;
+  }
+
+  if (dirty) {
+    render();
+    dirty = false;
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 触摸：按下到抬起位移小于阈值才算点击 ---------- */
+let sx = 0;
+let sy = 0;
+let moved = false;
+const MOVE_TOL = 12;
+
+wx.onTouchStart(function (e) {
+  const t = e.touches && e.touches[0];
+  if (!t) return;
+  sx = t.clientX;
+  sy = t.clientY;
+  moved = false;
+});
+
+wx.onTouchMove(function (e) {
+  const t = e.touches && e.touches[0];
+  if (!t) return;
+  if (Math.abs(t.clientX - sx) > MOVE_TOL || Math.abs(t.clientY - sy) > MOVE_TOL) moved = true;
+});
+
+wx.onTouchEnd(function () {
+  if (moved) return;
+  const top = stack[stack.length - 1];
+  if (top && top.onTap) top.onTap(sx, sy, app);
+  dirty = true;
+});
+
+wx.onTouchCancel(function () {
+  moved = true;
+});
+
+/* ---------- 生命周期 ---------- */
+wx.onShow(function () {
+  dirty = true;
+});
+
+wx.onWindowResize(function () {
+  resizeCanvas();
+});
+
+/* ---------- 启动 ---------- */
+resizeCanvas();
+stack.push(Home);
+requestAnimationFrame(loop);

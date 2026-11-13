@@ -1,10 +1,30 @@
 {
-  "description": "弈境 · 微信小程序版（单机 AI 对弈）",
-  "miniprogramRoot": "./",
-  "compileType": "miniprogram",
-  "appid": "touristappid",
+  "description": "弈境 · 微信小游戏版（单机 AI 对弈）",
+  "compileType": "game",
+  "appid": "wx7aea2b90476adc22",
   "projectname": "yijing-wechat",
   "libVersion": "3.5.5",
+  "packOptions": {
+    "ignore": [
+      {
+        "type": "folder",
+        "value": "legacy"
+      },
+      {
+        "type": "folder",
+        "value": "docs"
+      },
+      {
+        "type": "folder",
+        "value": ".git"
+      },
+      {
+        "type": "file",
+        "value": "README.md"
+      }
+    ],
+    "include": []
+  },
   "setting": {
     "urlCheck": false,
     "es6": true,
@@ -12,14 +32,21 @@
     "postcss": true,
     "minified": true,
     "coverView": true,
-    "lazyloadPlaceholderEnable": false,
-    "skeletonConfig": {},
+    "autoAudits": false,
+    "checkInvalidKey": true,
+    "uploadWithSourceMap": true,
+    "compileHotReLoad": false,
     "packNpmManually": false,
+    "packNpmRelationList": [],
     "babelSetting": {
       "ignore": [],
       "disablePlugins": [],
       "outputPath": ""
     }
   },
-  "condition": {}
+  "condition": {},
+  "editorSetting": {
+    "tabIndent": "insertSpaces",
+    "tabSize": 2
+  }
 }
