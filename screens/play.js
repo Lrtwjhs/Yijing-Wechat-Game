@@ -50,6 +50,8 @@ function Play(app, gameId, opts) {
   this.waitMv = -1;
   this.leaveLocked = false;
   this.leaveLockMsg = '';
+  this.offerLocked = false;    /* 礼数入口临时锁定：围棋数棋中 */
+  this.recorded = false;       /* 本局是否已记账 */
   this.engine = null;
 
   if (!this.mod) return;
@@ -138,6 +140,12 @@ Play.prototype.makeCtx = function () {
         title: title, sub: sub, result: result, why: why,
         line: pickLine(result === 'win' ? WIN_LINES : (result === 'draw' ? DRAW_LINES : LOSE_LINES))
       };
+      /* 记账只记一次：再来一局会复位。访客不累计，由 Store.record 自己判。
+         记账是次要功能，绝不允许它挡住结算卡 —— 异常在这里兜住。 */
+      if (!self.recorded) {
+        self.recorded = true;
+        try { Store.record(self.gameId, self.side, self.levelN, result); } catch (e) {}
+      }
       self.clearSave();
       self.thinkStop();          /* 结算一出，长考与陪话都立刻收 */
       self.waitStop();
@@ -168,10 +176,15 @@ Play.prototype.makeCtx = function () {
     },
     newGame: function () {
       self.resetOffers();     /* 新的一局：余量给满、冷却归零 */
+      self.recorded = false;  /* 也重新记账 */
       self.clearSave();
       self.saveNow();
     },
-    lockOffer: function () {},
+    /* 礼数入口临时锁定（围棋数棋中）：入口置灰且点不开，同 App 版 offerLocked */
+    lockOffer: function (on) {
+      self.offerLocked = !!on;
+      self.app.invalidate();
+    },
     /* 数棋等场景临时禁足：离场时先给一句提示，不弹确认 */
     lockLeave: function (on, msg) {
       self.leaveLocked = !!on;
@@ -455,7 +468,8 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     btns: [
       { type: 'persona', on: Persona.isOn() },
       { type: 'snd', off: Sound.isMuted() },
-      { type: 'offer', off: !!this.over }
+      /* 终局后仍可开面板查看，故只按 offerLocked（数棋中）置灰，同 App 版 */
+      { type: 'offer', off: !!this.offerLocked }
     ]
   });
   hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
@@ -1018,6 +1032,7 @@ Play.prototype.onTap = function (x, y) {
   if (this.over && !this.over.hidden) {
     if (inRect(x, y, this.overAgain)) {
       this.over = null;
+      this.recorded = false;      /* 新一局重新记账 */
       this.resetOffers();
       this.engine.restart();
       this.saveNow();
@@ -1113,6 +1128,8 @@ const OFFER_DEFS = [
 ];
 
 Play.prototype.openMore = function () {
+  /* 数棋中入口锁定：点不开，只给一句，免得数到一半又议和（同 App 版 disabled） */
+  if (this.offerLocked) { this.app.toast('数棋中 · 礼数暂不论'); return; }
   const e = this.engine;
   let menu;
   let keys;
@@ -1209,6 +1226,7 @@ Play.prototype.onBtn = function (id) {
     this.ctx.confirm('另开新局', this.over ? '胜负已定枰已静 · 再开一局论高下' : '一局未终先敛子 · 此番重来可认真',
       '重开', function () {
         self.over = null;
+        self.recorded = false;
         self.resetOffers();
         self.engine.restart();
         self.saveNow();
