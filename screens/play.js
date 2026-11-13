@@ -36,6 +36,7 @@ function Play(app, gameId, opts) {
   this.say = null;
   this.sayTimer = null;
   this.sayTicker = null;
+  this.offerTick = null;       /* 礼数面板打开时的每秒刷新 */
   this.lastStrengthSeen = null;
   this.lastTurnAt = 0;
   this.keySaid = false;
@@ -62,6 +63,16 @@ function Play(app, gameId, opts) {
     if (sides[i].id === this.side) this.sideName = sides[i].name;
   }
   this.levelN = opts.levelN || 3;
+
+  /* 玩家称呼：登录后信息条显示账号名，访客一律「你」（同 App 版 ctx.you / youCap） */
+  let youName = '';
+  try {
+    const uid = Store.active();
+    const u = uid ? Store.find(uid) : null;
+    youName = u ? Store.short(u.name) : '';
+  } catch (e) { youName = ''; }
+  this.you = youName || '你';
+  this.youCap = this.you;      /* 信息条用：全名交渲染层按可用宽度取舍 */
 
   this.boot();
 }
@@ -100,17 +111,26 @@ Play.prototype.makeCtx = function () {
     mood: this.mood,
     side: this.side,
     sideName: this.sideName,
-    you: '你',
-    youCap: '你',
+    you: this.you,
+    youCap: this.youCap,
     thinking: function (on) {
       self.thinking = !!on;
       self.armThink(!!on);       /* 单次思考超 3 秒才开口，收子即收声 */
       self.app.invalidate();
     },
     status: function (t) {
-      self.tip = String(t == null ? '' : t);
-      /* 文案里出现「轮到你」即玩家回合：起玩家长考计时，其余文案一律收声 */
-      self.waitRun(self.tip.indexOf('轮到你') >= 0);
+      const txt = String(t == null ? '' : t);
+      /* 长考计时只在明确的回合文案上切换（同 App 版）：轮到玩家（含被将军、
+         献计之后）开始；明确轮到 AI / 正在筹谋 时收声；其它文案保持原状，
+         免得被重绘打断。 */
+      if (txt.indexOf('轮到你') >= 0 || txt.indexOf('被将军') >= 0 || txt.indexOf('请自斟酌') >= 0) {
+        self.waitRun(true);
+      } else if (txt.indexOf('AI 思考中') >= 0 || txt.indexOf('正在筹谋') >= 0
+          || txt.indexOf('轮到 AI') >= 0 || txt.indexOf('轮到我') >= 0) {
+        self.waitRun(false);
+      }
+      /* 登录后把文案里的「你」换成账号名，与 App 版信息条一致 */
+      self.tip = (self.you === '你') ? txt : txt.split('你').join(self.you);
       self.app.invalidate();
     },
     gameOver: function (title, sub, result, why) {
@@ -179,7 +199,7 @@ Play.prototype.boot = function () {
     invalidate: function () { self.app.invalidate(); }
   });
   this.thinking = false;
-  this.tip = this.tip || '轮到你落子';
+  this.tip = this.tip || ('轮到' + this.you + '落子');
 
   /* 有上回未终了的存档：先问续弈，答「新局」才真正弃档。 */
   if (this.pending) {
@@ -192,27 +212,35 @@ Play.prototype.boot = function () {
       onOk: function () {
         if (self.resume()) {
           self.say = null;
+          self.greet(true);
           self.app.invalidate();
         } else {
           self.app.toast('存档不可用 · 已开新局');
           self.pending = null;
           self.saveNow();
+          self.greet(false);
         }
       },
       onCancel: function () {
         self.pending = null;
         self.clearSave();
         self.saveNow();
+        self.greet(false);
       }
     };
   } else {
     this.saveNow();
   }
 
-  /* 对手性情：把本局的档位、情绪、棋种交给台词层，开局先说一句 */
+  /* 对手性情：把本局的档位、情绪、棋种交给台词层，开局先说一句。
+     同 App 版 greet：续弈用「again」那套口吻；续弈浮层挂着时先不开口，
+     免得台词压在浮层底下说完，等玩家选完再补。 */
   Persona.attach({ levelN: this.levelN, mood: this.mood, gameId: this.gameId });
   const self2 = this;
-  setTimeout(function () { self2.speak(Persona.hello()); }, 520);   /* 等首帧铺好再开口 */
+  this.greet = function (resume) {
+    setTimeout(function () { self2.speak(Persona.hello(!!resume)); }, 520);   /* 等首帧铺好再开口 */
+  };
+  if (!this.pending) this.greet(false);
   this.startTicker();
 };
 
@@ -490,7 +518,7 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   const otherSide = (this.mod.sides || []).filter(function (s) { return s.id !== sideId; })[0];
   const meW = sideWord(this.sideName);
   const oppW = otherSide ? sideWord(otherSide.name) : '对方';
-  const capL = meW + ' · ' + '你';
+  const capL = meW + ' · ' + this.youCap;
   const capR = oppW + ' · AI';
   const capM = (this.engine && this.engine.hud) ? this.engine.hud() : '';
 
@@ -1117,6 +1145,7 @@ Play.prototype.openMore = function () {
     });
   }
   this.askBox = { title: title, msg: msg, menu: menu, keys: keys, cancelText: '收 起' };
+  this.startOfferTick();
   this.app.invalidate();
 };
 
@@ -1126,14 +1155,19 @@ Play.prototype.tapAsk = function (x, y) {
   if (b.menu) {
     for (let i = 0; i < b.menu.length; i++) {
       if (inRect(x, y, this.menuRects && this.menuRects[i])) {
+        const it = b.menu[i];
+        /* 终局 / 余 0 / 冷却中：只刷新读数，不关窗、不动作（同 App 版 orow 的处置） */
+        if (!it.on) { this.app.invalidate(); return true; }
         this.askBox = null;
-        try { b.menu[i].fn(); } catch (e) {}
+        this.stopOfferTick();
+        try { it.fn(); } catch (e) {}
         this.app.invalidate();
         return true;
       }
     }
     if (inRect(x, y, this.menuCancel)) {
       this.askBox = null;
+      this.stopOfferTick();
       this.app.invalidate();
     }
     return true;
@@ -1183,14 +1217,38 @@ Play.prototype.doOffer = function (kind) {
   const wait = this.offerWait(kind);
   if (wait > 0) { this.app.toast('稍候再议 · 还需 ' + wait + ' 秒'); return; }
 
+  const r = this.engine.offer(kind);
+  if (r === 'na') { this.app.invalidate(); return; }   /* 此刻不宜启齿（终局 / 非对局中），不计次数 */
   this.offerLeft[kind] = left - 1;
   this.offerLast[kind] = Date.now();
-  const r = this.engine.offer(kind);
+  const self = this;
   if (r === 'rejected') {
-    this.app.toast(kind === 'resign' ? '对手不受降' : (kind === 'draw' ? '对手不谈和' : '对手不降'));
+    /* 拒绝：先亮系统轻提示，稍停一拍再让对手开口，免得提示与台词叠在一起抢画面 */
+    this.ctx.note(kind === 'draw' ? '对手不允 · 再战'
+      : (kind === 'resign' ? '对手不受此降 · 续弈' : '对手不应 · 再战'), 1500);
+    const qr = Persona.reply(kind, false);
+    if (qr) setTimeout(function () { self.speak(qr); }, 1400);
+  } else if (r === 'accepted') {
+    /* 同意：先让对手应一句，再落终局（endOffer 已在 offer() 内弹结算） */
+    const qa = Persona.reply(kind, true);
+    if (qa) this.speak(qa);
   }
   this.saveNow();
   this.app.invalidate();
+};
+
+/* 礼数面板每秒刷新：冷却读数递减，归零后行自动恢复常态（同 App 版 offerTick） */
+Play.prototype.stopOfferTick = function () {
+  if (this.offerTick) { clearInterval(this.offerTick); this.offerTick = null; }
+};
+Play.prototype.startOfferTick = function () {
+  const self = this;
+  this.stopOfferTick();
+  if (this.over) return;                      /* 终局后仅展示，不必刷新 */
+  this.offerTick = setInterval(function () {
+    if (!self.askBox || !self.askBox.menu || self.over) { self.stopOfferTick(); return; }
+    self.app.invalidate();
+  }, 1000);
 };
 
 /* 对手主动发起礼数：先开口，气泡展示完再弹窗，避免话与窗同屏抢画面。
@@ -1272,6 +1330,7 @@ Play.prototype.askLeave = function (toHome) {
 Play.prototype.destroy = function () {
   if (this.sayTicker) { clearInterval(this.sayTicker); this.sayTicker = null; }
   if (this.sayTimer) { clearTimeout(this.sayTimer); this.sayTimer = null; }
+  this.stopOfferTick();
   this.thinkStop();
   this.waitStop();
   try { Persona.detach(); } catch (e) {}
