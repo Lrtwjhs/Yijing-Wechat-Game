@@ -38,7 +38,7 @@ function xiangqi(ctx, T) {
   S.circle(ctx, 24, 24, 11.6, null, T.ink, 0.9);
   ctx.restore();
   ctx.save();
-  ctx.font = '17px ' + T.SERIF;
+  ctx.font = T.title(17, 400);
   ctx.fillStyle = VERMILION;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

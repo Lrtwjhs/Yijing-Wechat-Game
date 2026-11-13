@@ -8,6 +8,24 @@
 const SERIF = '"Songti SC","STSong","Noto Serif SC","SimSun",serif';
 const SANS = '-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
 
+/* 标题字：App 内嵌京華老宋体（13MB），此处改用子集（assets/yj-title.ttf，695KB，
+   覆盖 App 全部界面文案用字）。game.js 启动时 wx.loadFont 成功后把真实 family
+   名写进 titleFamily，失败则回落到系统宋体。
+
+   墨量实测（36px「弈境」，4 倍超采样统计笔画覆盖）：
+     京華原字 642 → +0.6px 描边 856（+33.3%），与 App 注释记的 +35.2% 一致；
+     系统 SimSun 只有 534（0.83×），且 700 与 400 同值（无真粗体）。
+   所以标题 0.6px、印章 0.36px 这两个描边值必须配京華才成立，
+   在系统宋体上照搬会偏轻，加粗到 0.85 才接近；这也正是要内嵌字体的原因。 */
+const TITLE_FILE = 'assets/yj-title.ttf';
+let titleFamily = '';
+let titleReady = false;
+
+const TITLE = {
+  STAKE: 0.6,          /* 标题描边：京華下补足墨量至旧宋体 Bold 档 */
+  SEAL: 0.36           /* 印章描边 */
+};
+
 /* 朱红印色：App 版五套主题共用 #D6321F，玄墨只改 vermilion 不改 seal */
 const SEAL_RED = '#D6321F';
 
@@ -120,9 +138,25 @@ const api = {
   SERIF: SERIF,
   SANS: SANS,
   radius: 18,
-  /* 字号助手：字体字符串拼装 */
+  STAKE: TITLE.STAKE,
+  SEAL_STAKE: TITLE.SEAL,
+  /* 字体字符串拼装：serif 走系统宋体（App 的卡片名、说明、落款都用系统衬线），
+     title 走内嵌京華子集（App 只给标题与印章用它） */
   serif: function (size, weight) { return (weight || 400) + ' ' + size + 'px ' + SERIF; },
-  sans: function (size, weight) { return (weight || 400) + ' ' + size + 'px ' + SANS; }
+  title: function (size, weight) {
+    return (weight || 400) + ' ' + size + 'px ' + (titleReady ? '"' + titleFamily + '",' : '') + SERIF;
+  },
+  sans: function (size, weight) { return (weight || 400) + ' ' + size + 'px ' + SANS; },
+  hasTitleFont: function () { return titleReady; },
+  /* 启动时调用：小游戏 wx.loadFont 同步返回可用的 family 名，失败返回空串 */
+  loadTitleFont: function () {
+    if (titleReady) return true;
+    try {
+      const name = wx.loadFont(TITLE_FILE);
+      if (name) { titleFamily = name; titleReady = true; }
+    } catch (e) {}
+    return titleReady;
+  }
 };
 
 function apply(theme) {

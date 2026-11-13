@@ -182,6 +182,8 @@ wx.onWindowResize(function () {
 });
 
 /* ---------- 启动 ---------- */
+/* 标题字体先加载：小游戏 wx.loadFont 同步返回 family 名，失败则回落系统宋体 */
+T.loadTitleFont();
 resizeCanvas();
 stack.push(Home);
 requestAnimationFrame(loop);
