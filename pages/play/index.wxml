@@ -1,0 +1,18 @@
+<view class="play">
+  <view class="top">
+    <view class="cap">
+      <text class="side">我 · {{mySideText}}</text>
+      <text class="mv">第 {{moves}} 手</text>
+      <text class="side" bindtap="onLevel">AI · {{levelText}} ›</text>
+    </view>
+  </view>
+
+  <view class="boardwrap">
+    <canvas type="2d" id="board" class="board" bindtouchstart="onTouch"></canvas>
+  </view>
+
+  <view class="ctrl">
+    <view class="tip">{{tip}}</view>
+    <view class="btn" bindtap="onRestart">重开一局</view>
+  </view>
+</view>

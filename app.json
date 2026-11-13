@@ -1,0 +1,15 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/play/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "弈境",
+    "navigationBarBackgroundColor": "#FCFCFC",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#FCFCFC"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

@@ -1,0 +1,10 @@
+# 统一换行，避免 Windows/Unix 混用导致整文件 diff
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ttf binary
+*.otf binary
+*.mp3 binary

@@ -1,0 +1,24 @@
+<view class="home">
+  <view class="head">
+    <view class="title">弈<text class="jing">境</text></view>
+    <view class="sub">方寸之间 · 自有天地</view>
+  </view>
+
+  <view class="section">选 择 棋 局</view>
+
+  <view wx:for="{{games}}" wx:key="id"
+        class="gcard {{item.ready ? '' : 'off'}}"
+        bindtap="onPick" data-id="{{item.id}}" data-ready="{{item.ready}}">
+    <view class="gicon">{{item.glyph}}</view>
+    <view class="gmeta">
+      <view class="gnm">{{item.name}}<text class="gen">{{item.en}}</text></view>
+      <view class="gds">{{item.desc}}</view>
+    </view>
+    <view class="gchev">{{item.ready ? '›' : '待迁移'}}</view>
+  </view>
+
+  <view class="foot">
+    <view class="poem">闲 敲 棋 子 落 灯 花</view>
+    <view class="ver">Version 0.1.0 小程序移植版</view>
+  </view>
+</view>

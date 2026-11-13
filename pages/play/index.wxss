@@ -1,0 +1,16 @@
+.play { min-height: 100vh; display: flex; flex-direction: column; padding: 0 32rpx 40rpx; box-sizing: border-box; }
+
+.top { padding: 24rpx 4rpx 20rpx; }
+.cap { display: flex; align-items: center; justify-content: space-between;
+  font-family: "Songti SC", "SimSun", serif; font-size: 26rpx; color: #1A1A1A; letter-spacing: 2rpx; }
+.cap .mv { font-size: 24rpx; color: #6E6E6E; }
+.cap .side { padding: 6rpx 0; }
+
+.boardwrap { display: flex; justify-content: center; }
+.board { width: 686rpx; height: 686rpx; border-radius: 28rpx;
+  box-shadow: 0 12rpx 36rpx rgba(60,40,20,.18); }
+
+.ctrl { margin-top: 40rpx; display: flex; flex-direction: column; align-items: center; gap: 28rpx; }
+.tip { font-family: "Songti SC", serif; font-size: 26rpx; color: #6E6E6E; letter-spacing: 2rpx; min-height: 36rpx; }
+.btn { padding: 20rpx 64rpx; border-radius: 26rpx; background: #4F6B5E; color: #FCFCFC;
+  font-size: 28rpx; letter-spacing: 4rpx; }

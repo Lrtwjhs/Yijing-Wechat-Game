@@ -1,0 +1,5 @@
+page {
+  background: #FCFCFC;
+  color: #1A1A1A;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}

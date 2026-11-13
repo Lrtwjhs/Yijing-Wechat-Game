@@ -1,0 +1,25 @@
+# 微信开发者工具生成的个人配置（含本机路径，不入库）
+project.private.config.json
+project.config.json.bak
+
+# 依赖与构建产物
+node_modules/
+miniprogram_npm/
+npm/
+dist/
+*.log
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# 密钥与私密凭证（防止误提交）
+*.keystore
+*.jks
+*.pem
+*.p12
+private_key*
