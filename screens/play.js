@@ -5,14 +5,7 @@
 const T = require('../theme.js');
 const UI = require('../core/ui.js');
 const Rank = require('../engine/rank.js');
-
-const GAMES = {
-  gomoku: require('../engine/gomoku.js'),
-  reversi: require('../engine/reversi.js'),
-  go: require('../engine/go.js'),
-  xiangqi: require('../engine/xiangqi.js'),
-  chess: require('../engine/chess.js')
-};
+const GAMES = require('../core/games.js').GAMES;
 
 const SAVE_PREFIX = 'yj_save_v1_';
 
@@ -581,6 +574,13 @@ Play.prototype.doOffer = function (kind) {
   }
   this.saveNow();
   this.app.invalidate();
+};
+
+/* 出栈时收尾：拆掉引擎里的定时器与思考态，避免离开后仍在跑 */
+Play.prototype.destroy = function () {
+  try {
+    if (this.engine && this.engine.destroy) this.engine.destroy();
+  } catch (e) {}
 };
 
 function inRect(x, y, r) {

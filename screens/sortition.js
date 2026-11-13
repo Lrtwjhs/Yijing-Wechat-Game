@@ -1,0 +1,132 @@
+/* 弈境 · 执子页（小游戏 Canvas 屏）
+   对自 App 版 shell.js renderSortition + .side-hero / .srow / .smeta / .side-foot。
+   功能等同「抽签定先后手」：点一方即以该执子开局，先后手由各棋规则决定。 */
+
+const T = require('../theme.js');
+const UI = require('../core/ui.js');
+const P = require('../core/page.js');
+const Store = require('../core/store.js');
+const Games = require('../core/games.js');
+
+const PADX = 18;
+const ROW_H = 92;
+const ROW_GAP = 12;
+const HEAD_H = 62;
+
+const LEVEL_NAMES = ['入微', '求索', '登临', '观游', '大乘'];
+
+function Sortition(app, gameId, levelN) {
+  this.app = app;
+  this.gameId = gameId;
+  this.levelN = levelN | 0 || 3;
+  this.hits = [];
+}
+
+Sortition.prototype.layout = function (W, H, safeTop) {
+  const headBottom = (safeTop || 0) + HEAD_H;
+  const heroH = 24 + 33 + 12 + 17.5 + 26;
+  const whoH = Store.active() ? 12 + 20 - 16 : 0;
+  const listTop = headBottom + heroH + whoH;
+  const sides = Games.sides(this.gameId);
+  const rows = sides.map(function (s, i) {
+    return { s: s, y: listTop + i * (ROW_H + ROW_GAP), h: ROW_H };
+  });
+  const footTop = listTop + sides.length * (ROW_H + ROW_GAP) + 28;
+  return {
+    W: W, H: H, headBottom: headBottom, listTop: listTop,
+    rows: rows, footTop: footTop
+  };
+};
+
+Sortition.prototype.draw = function (ctx, W, H, safeTop) {
+  const L = this.layout(W, H, safeTop || 0);
+  this.L = L;
+  this.hits = [];
+
+  ctx.fillStyle = T.paper;
+  ctx.fillRect(0, 0, W, H);
+
+  const meta = Games.meta(this.gameId) || { name: '对局', en: '' };
+  const hd = P.head(ctx, W, safeTop || 0, {
+    title: meta.name,
+    pill: LEVEL_NAMES[this.levelN - 1] + '境'
+  });
+  this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+
+  /* ---- hero ---- */
+  const qy = L.headBottom + 24;
+  ctx.font = T.title(23, 400);
+  ctx.fillStyle = T.ink;
+  ctx.strokeStyle = T.ink;
+  ctx.lineWidth = T.STAKE * 0.6;
+  UI.drawSpacedText(ctx, '人 生 如 棋', W * 0.5, P.baseline(qy, 23), 7, 'center');
+
+  ctx.font = T.serif(12.5, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, '棋 局 如 世 局 · 落 子 即 抉 择', W * 0.5, P.baseline(qy + 33 + 12, 12.5), 2.5, 'center');
+
+  const uid = Store.active();
+  const u = uid ? Store.find(uid) : null;
+  if (u) {
+    P.who(ctx, W * 0.5, P.baseline(qy + 33 + 12 + 17.5 + 12, 14) - 2, Store.short(u.name));
+  }
+
+  /* ---- 两方或多方 ---- */
+  for (let i = 0; i < L.rows.length; i++) this._row(ctx, W, L.rows[i]);
+
+  /* ---- 页脚：归返大厅 + 诗句 + 作者印 + 版本行 ---- */
+  const BX = W * 0.5;
+  P.homeBtn(ctx, BX, L.footTop + 23);
+  this.hits.push({ type: 'home', x: BX - 23, y: L.footTop, w: 46, h: 46 });
+
+  /* 圆钮下 18px 起诗句，再往下由公共页脚接作者印与版本 */
+  P.foot(ctx, W, L.footTop + 46 + 18, { poem: '棋 分 二 色 · 各 据 一 方' });
+};
+
+Sortition.prototype._row = function (ctx, W, r) {
+  const x = PADX, w = W - PADX * 2, y = r.y, h = r.h;
+  P.cardRow(ctx, x, y, w, h, {});
+
+  /* 棋子牌 42 */
+  const bx = x + 20 + 21;
+  P.badge(ctx, bx, y + h * 0.5, 42, Games.badgeOf(this.gameId, r.s.id));
+
+  /* 名字 + 说明 */
+  const tx = x + 20 + 42 + 16;
+  ctx.font = T.serif(20, 700);
+  ctx.fillStyle = T.ink;
+  const nw = UI.drawSpacedText(ctx, r.s.name, tx, P.baseline(y + 20, 20), 2.5, 'left');
+
+  ctx.font = T.sans(12.5, 400);
+  ctx.fillStyle = T.ink2;
+  const sy = P.baseline(y + 20 + 28 + 5, 12.5);
+  const dw = UI.drawSpacedText(ctx, r.s.desc, tx, sy, 0.6, 'left');
+
+  /* 战绩：金色，前置细分隔线 */
+  const rec = Store.label(this.gameId, r.s.id, this.levelN);
+  if (rec) {
+    ctx.font = T.sans(11.5, 400);
+    const rw = UI.measureSpaced(ctx, rec, 0.3);
+    const rx = tx + dw + 9;
+    ctx.fillStyle = T.line;
+    ctx.fillRect(rx, sy - 11, 1, 14);
+    ctx.fillStyle = T.gold;
+    UI.drawSpacedText(ctx, rec, rx + 9, sy, 0.3, 'left');
+  }
+
+  P.chevron(ctx, x + w - 20 - 16, y + h * 0.5 - 8, T.ink2);
+
+  this.hits.push({ type: 'side', x: x, y: y, w: w, h: h, side: r.s.id });
+};
+
+Sortition.prototype.onTap = function (x, y) {
+  for (let i = 0; i < this.hits.length; i++) {
+    const h = this.hits[i];
+    if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
+    if (h.type === 'back') { this.app.back(); return; }
+    if (h.type === 'home') { this.app.home(); return; }
+    if (h.type === 'side') { this.app.openPlay(this.gameId, this.levelN, h.side); return; }
+  }
+};
+
+module.exports = Sortition;

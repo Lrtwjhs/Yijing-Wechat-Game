@@ -1,0 +1,140 @@
+/* 弈境 · 难度页（小游戏 Canvas 屏）
+   对自 App 版 shell.js renderLevels + .level-hero / .lrow / .lval / .dots。
+   五档名称与说明逐字照抄，档位汉印走 core/page.js 的 LEVEL_SEAL。 */
+
+const T = require('../theme.js');
+const UI = require('../core/ui.js');
+const P = require('../core/page.js');
+const Store = require('../core/store.js');
+const Games = require('../core/games.js');
+
+const PADX = 18;
+const ROW_H = 89;
+const ROW_GAP = 12;
+const HEAD_H = 62;
+
+const LEVELS = [
+  { n: 1, name: '入微', desc: '初窥门径 · 随意落子' },
+  { n: 2, name: '求索', desc: '路漫漫兮 · 上下求索' },
+  { n: 3, name: '登临', desc: '登堂入室 · 渐窥堂奥' },
+  { n: 4, name: '观游', desc: '胸有丘壑 · 游刃有余' },
+  { n: 5, name: '大乘', desc: '天人入化 · 落子无痕' }
+];
+
+function Levels(app, gameId) {
+  this.app = app;
+  this.gameId = gameId;
+  this.scroll = 0;
+  this.hits = [];
+}
+
+Levels.prototype.layout = function (W, H, safeTop) {
+  const headBottom = (safeTop || 0) + HEAD_H;
+  const heroH = 14 + 18.2 + 20;
+  const whoH = Store.active() ? 12 + 20 : 0;
+  const listTop = headBottom + heroH + whoH - 10 + 22;
+
+  const rows = LEVELS.map(function (lv, i) {
+    return { lv: lv, y: listTop + i * (ROW_H + ROW_GAP), h: ROW_H };
+  });
+  const contentH = listTop + LEVELS.length * (ROW_H + ROW_GAP) + 34 + 28 + 9 + 13 + 30;
+  return {
+    W: W, H: H, headBottom: headBottom, heroTop: headBottom,
+    listTop: listTop, rows: rows, contentH: contentH,
+    maxScroll: Math.max(0, contentH - H)
+  };
+};
+
+Levels.prototype.draw = function (ctx, W, H, safeTop) {
+  const L = this.layout(W, H, safeTop || 0);
+  this.L = L;
+  this.hits = [];
+
+  if (this.scroll > L.maxScroll) this.scroll = L.maxScroll;
+  if (this.scroll < 0) this.scroll = 0;
+
+  ctx.fillStyle = T.paper;
+  ctx.fillRect(0, 0, W, H);
+
+  const meta = Games.meta(this.gameId) || { name: '对局', en: '' };
+  const hd = P.head(ctx, W, safeTop || 0, { title: meta.name, en: meta.en });
+  this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+
+  ctx.save();
+  ctx.translate(0, -this.scroll);
+
+  /* ---- hero：选 择 对 手 的 境 界 ---- */
+  const hy = L.heroTop + 14;
+  ctx.font = T.serif(13, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, '选 择 对 手 的 境 界', W * 0.5, P.baseline(hy, 13), 3, 'center');
+
+  /* ---- 用户落款 ---- */
+  const uid = Store.active();
+  const u = uid ? Store.find(uid) : null;
+  if (u) {
+    P.who(ctx, W * 0.5, P.baseline(hy + 18.2 + 12, 14) - 2, Store.short(u.name));
+  }
+
+  /* ---- 五档 ---- */
+  for (let i = 0; i < L.rows.length; i++) {
+    this._row(ctx, W, L.rows[i]);
+  }
+
+  /* ---- 页脚 ---- */
+  P.foot(ctx, W, L.contentH - 30 - 13 - 9 - 28 - 11 - 17.5, { poem: '棋 境 无 涯 · 拾 级 而 上' });
+
+  ctx.restore();
+};
+
+Levels.prototype._row = function (ctx, W, r) {
+  const x = PADX, w = W - PADX * 2, y = r.y, h = r.h;
+  const lv = r.lv;
+
+  P.cardRow(ctx, x, y, w, h, {});
+
+  /* 名称 21/700 字距 2.5 */
+  ctx.font = T.serif(21, 700);
+  ctx.fillStyle = T.ink;
+  const nw = UI.drawSpacedText(ctx, lv.name, x + 20, P.baseline(y + 19, 21), 2.5, 'left');
+
+  /* 战绩金标：gold-tint 底 + gold 字，padding 1 8，radius 8 */
+  const rec = Store.levelLabel(this.gameId, lv.n);
+  if (rec) {
+    ctx.font = T.sans(11.5, 600);
+    const rw = UI.measureSpaced(ctx, rec, 0.4);
+    const bx = x + 20 + nw + 10;
+    UI.fillRoundRect(ctx, bx, y + 19 + 5, rw + 16, 18, 8, T.goldTint);
+    ctx.fillStyle = T.gold;
+    UI.drawSpacedText(ctx, rec, bx + 8, y + 19 + 18, 0.4, 'left');
+  }
+
+  /* 说明 12 ink2 字距 .8 */
+  ctx.font = T.sans(12, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, lv.desc, x + 20, P.baseline(y + 19 + 29.4 + 5, 12), 0.8, 'left');
+
+  /* 右侧：汉印 36 + 圆点 5 颗 */
+  const sealX = x + w - 20 - 36 - 13 - (5 * 6 + 4 * 5);
+  P.levelSeal(ctx, sealX + 18, y + h * 0.5, lv.n, 36);
+  P.levelDots(ctx, sealX + 36 + 13, y + h * 0.5, lv.n);
+
+  this.hits.push({ type: 'level', x: x, y: y, w: w, h: h, n: lv.n });
+};
+
+Levels.prototype.onTap = function (x, y) {
+  const sy = y + this.scroll;
+  for (let i = 0; i < this.hits.length; i++) {
+    const h = this.hits[i];
+    if (x < h.x || x > h.x + h.w || sy < h.y || sy > h.y + h.h) continue;
+    if (h.type === 'back') { this.app.back(); return; }
+    if (h.type === 'level') { this.app.openSortition(this.gameId, h.n); return; }
+  }
+};
+
+Levels.prototype.onDrag = function (dy) {
+  this.scroll = UI.clamp(this.scroll - dy, 0, this.L ? this.L.maxScroll : 0);
+  this.app.invalidate();
+};
+
+module.exports = Levels;

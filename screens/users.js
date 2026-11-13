@@ -1,0 +1,444 @@
+/* 弈境 · 用户页（小游戏 Canvas 屏）
+   对自 App 版 shell.js renderUsers + index.html 的 .uhero / .usec / .lrow / .uadd / .ucur。
+   账号上限 5 位、名字 7 字、访客不记账，规则全部沿用 core/store.js。 */
+
+const T = require('../theme.js');
+const UI = require('../core/ui.js');
+const P = require('../core/page.js');
+const Store = require('../core/store.js');
+
+const PADX = 18;
+const ROW_H = 89;
+const ROW_GAP = 12;
+const HEAD_H = 62;
+
+const GAME_NAMES = {
+  gomoku: { name: '五子棋', en: 'GOMOKU' },
+  reversi: { name: '黑白棋', en: 'REVERSI' },
+  go: { name: '围棋', en: 'GO' },
+  xiangqi: { name: '中国象棋', en: 'XIANGQI' },
+  chess: { name: '国际象棋', en: 'CHESS' }
+};
+
+function Users(app, gameId) {
+  this.app = app;
+  this.gameId = gameId;
+  this.managing = false;
+  this.scroll = 0;
+  this.hits = [];
+  this.form = null;          /* { mode:'create'|'edit', uid, value, err } */
+  this._kbBound = false;
+}
+
+Users.prototype._meta = function () {
+  return GAME_NAMES[this.gameId] || { name: '对局', en: '' };
+};
+
+Users.prototype.layout = function (W, H, safeTop) {
+  const head = { bottom: (safeTop || 0) + HEAD_H };
+  const heroH = 24 + 32.2 + 12 + 17.5 + 26;
+  let y = head.bottom;
+
+  const rows = [];
+  /* 访客卡 */
+  rows.push({ kind: 'guest', h: ROW_H });
+  const list = Store.list();
+  if (list.length) rows.push({ kind: 'sec', h: 22, text: '注 册' });
+  for (let i = 0; i < list.length; i++) {
+    rows.push({ kind: 'acct', h: ROW_H, user: list[i] });
+  }
+  if (list.length < Store.MAX) rows.push({ kind: 'add', h: ROW_H });
+
+  let contentY = y + heroH + 2;
+  /* 首处分节（访客） */
+  contentY += 22;
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    r.y = contentY;
+    contentY += r.h + (r.kind === 'sec' ? 0 : ROW_GAP);
+  }
+
+  const contentH = contentY + 34 + 28 + 9 + 13 + 30;
+  const maxScroll = Math.max(0, contentH - H);
+  return {
+    W: W, H: H, head: head, heroTop: head.bottom, rows: rows,
+    contentY: y + heroH + 2, contentH: contentH, maxScroll: maxScroll
+  };
+};
+
+Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
+  const L = this.layout(W, H, safeTop || 0);
+  this.L = L;
+  this.hits = [];
+
+  if (this.scroll > L.maxScroll) this.scroll = L.maxScroll;
+  if (this.scroll < 0) this.scroll = 0;
+
+  ctx.fillStyle = T.paper;
+  ctx.fillRect(0, 0, W, H);
+
+  /* 页头固定不随列表滚动 */
+  const meta = this._meta();
+  const hd = P.head(ctx, W, safeTop || 0, { title: meta.name, en: meta.en });
+  this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  if (Store.list().length) {
+    /* 管理态开关：三点竖排 */
+    const mx = W - 14 - 19, my = hd.backRect.y + 19;
+    ctx.save();
+    ctx.fillStyle = this.managing ? T.accent : T.ink2;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.arc(mx, my + i * 6.4, 1.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    this.hits.push({ type: 'manage', x: W - 14 - 38, y: hd.backRect.y, w: 38, h: 38 });
+  }
+
+  ctx.save();
+  ctx.translate(0, -this.scroll);
+
+  /* ---- 标题区 ---- */
+  const hy = L.heroTop + 24;
+  ctx.font = T.title(23, 400);
+  ctx.fillStyle = T.ink;
+  ctx.strokeStyle = T.ink;
+  ctx.lineWidth = T.STAKE * 0.6;
+  UI.drawSpacedText(ctx, '创 建 账 号', W * 0.5, P.baseline(hy, 23), 7, 'center');
+  ctx.restore();
+  ctx.save();
+  ctx.translate(0, -this.scroll);
+
+  ctx.font = T.serif(12.5, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, '如 人 之 名 · 如 树 之 影', W * 0.5, P.baseline(hy + 32.2 + 12, 12.5), 2.5, 'center');
+
+  /* ---- 首处分节 ---- */
+  P.section(ctx, 22, L.contentY - 18, W - 44, '访 客', false);
+
+  /* ---- 行 ---- */
+  for (let i = 0; i < L.rows.length; i++) {
+    const r = L.rows[i];
+    if (r.kind === 'sec') {
+      P.section(ctx, 22, r.y + 14, W - 44, r.text, true);
+      continue;
+    }
+    this._row(ctx, W, r);
+  }
+
+  /* ---- 页脚 ---- */
+  P.foot(ctx, W, L.contentH - 30 - 13 - 9 - 28 - 11 - 17.5, {});
+
+  ctx.restore();
+
+  if (this.form) this._drawForm(ctx, W, H);
+};
+
+Users.prototype._row = function (ctx, W, r) {
+  const x = PADX, w = W - PADX * 2, y = r.y, h = r.h;
+
+  if (r.kind === 'guest') {
+    P.cardRow(ctx, x, y, w, h, { flat: true, flatBg: T.guestBg, leftBar: T.inkLine });
+    ctx.font = T.serif(23, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, '无迹访客', x + 24, P.baseline(y + 19, 23), 2, 'left');
+    ctx.font = T.sans(12, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, '不记战绩 · 每局全新 · 不留续弈', x + 24, P.baseline(y + 19 + 32.2 + 5, 12), 0.8, 'left');
+
+    if (!this.managing) {
+      /* 访客头字：无填充，只描边圆角方 */
+      const bx = x + w - 20 - 36;
+      UI.strokeRoundRect(ctx, bx, y + (h - 36) * 0.5, 36, 36, 12, T.inkLine, 1);
+      ctx.font = T.serif(16, 700);
+      ctx.fillStyle = T.ink2;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('访', bx + 18, y + h * 0.5 + 0.5);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
+    this.hits.push({ type: 'guest', x: x, y: y, w: w, h: h });
+    return;
+  }
+
+  if (r.kind === 'acct') {
+    const cur = Store.active() === r.user.id;
+    P.cardRow(ctx, x, y, w, h, { leftBar: T.accent });
+
+    /* 名字：霞鹜文楷在 App 里是楷体；小游戏无该字库，用系统 serif 代，字号与字距照旧 */
+    ctx.font = T.serif(23, 400);
+    ctx.fillStyle = T.accent;
+    const nm = Store.short(r.user.name);
+    const nw = UI.drawSpacedText(ctx, nm, x + 24, P.baseline(y + 19, 23), 2, 'left');
+
+    if (cur) {
+      /* 「上次」徽标：paper 底 + line 边 + ink2 字 10.5 */
+      ctx.font = T.sans(10.5, 400);
+      const bw = UI.measureSpaced(ctx, '上次', 0.5) + 12;
+      const bx = x + 24 + nw + 8;
+      UI.fillRoundRect(ctx, bx, y + 19 + 6, bw, 16, 6, T.paper);
+      UI.strokeRoundRect(ctx, bx, y + 19 + 6, bw, 16, 6, T.line, 1);
+      ctx.fillStyle = T.ink2;
+      UI.drawSpacedText(ctx, '上次', bx + 6, y + 19 + 17.5, 0.5, 'left');
+    }
+
+    const rec = Store.gameLabel(r.user.id, this.gameId) || '尚无战绩';
+    ctx.font = T.sans(12, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, rec, x + 24, P.baseline(y + 19 + 32.2 + 5, 12), 0.8, 'left');
+
+    if (this.managing) {
+      const bw2 = 40, bh2 = 30;
+      const dx = x + w - 20 - bw2, edx = dx - 9 - bw2;
+      /* 改：竹青 */
+      UI.fillRoundRect(ctx, edx, y + (h - bh2) * 0.5, bw2, bh2, 10, T.jadeSoft || T.accentSoft);
+      UI.strokeRoundRect(ctx, edx, y + (h - bh2) * 0.5, bw2, bh2, 10, T.jadeLine, 1);
+      ctx.font = T.serif(13, 400);
+      ctx.fillStyle = T.jade;
+      ctx.textAlign = 'center';
+      ctx.fillText('改', edx + bw2 * 0.5, y + h * 0.5 + 4.5);
+      /* 删：朱红 */
+      UI.fillRoundRect(ctx, dx, y + (h - bh2) * 0.5, bw2, bh2, 10, T.accentSoft);
+      UI.strokeRoundRect(ctx, dx, y + (h - bh2) * 0.5, bw2, bh2, 10, T.accentLine, 1);
+      ctx.fillStyle = T.accent;
+      ctx.fillText('删', dx + bw2 * 0.5, y + h * 0.5 + 4.5);
+      ctx.textAlign = 'left';
+      this.hits.push({ type: 'edit', x: edx, y: y, w: bw2, h: h, uid: r.user.id });
+      this.hits.push({ type: 'del', x: dx, y: y, w: bw2, h: h, uid: r.user.id });
+    } else {
+      /* 首字块：36×36，accent-soft 底 + accent-line 边 + 朱红首字 */
+      const bx = x + w - 20 - 36;
+      UI.fillRoundRect(ctx, bx, y + (h - 36) * 0.5, 36, 36, 12, T.accentSoft);
+      UI.strokeRoundRect(ctx, bx, y + (h - 36) * 0.5, 36, 36, 12, T.accentLine, 1);
+      ctx.font = T.serif(16, 700);
+      ctx.fillStyle = T.accent;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((Array.from(r.user.name)[0] || '·'), bx + 18, y + h * 0.5 + 0.5);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    this.hits.push({ type: 'acct', x: x, y: y, w: w, h: h, uid: r.user.id });
+    return;
+  }
+
+  /* 新增账号 */
+  P.cardRow(ctx, x, y, w, h, { flat: true, flatBg: T.guestBg });
+  ctx.font = T.serif(21, 700);
+  ctx.fillStyle = T.jade;
+  UI.drawSpacedText(ctx, '＋ 新增账号', x + 24, P.baseline(y + 19, 21), 2.5, 'left');
+  ctx.font = T.sans(12, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, '本机存储 · 最多 ' + Store.MAX + ' 位', x + 24, P.baseline(y + 19 + 29.4 + 5, 12), 0.8, 'left');
+  this.hits.push({ type: 'add', x: x, y: y, w: w, h: h });
+};
+
+/* ---------- 立名浮层 ---------- */
+Users.prototype.openForm = function (mode, uid) {
+  const u = uid ? Store.find(uid) : null;
+  this.form = {
+    mode: mode,
+    uid: uid || '',
+    value: u ? u.name : '',
+    err: '',
+    caret: 0
+  };
+  this._bindKeyboard();
+  if (wx.showKeyboard) {
+    try {
+      wx.showKeyboard({
+        defaultValue: this.form.value,
+        maxLength: 10,
+        multiple: false,
+        confirmHold: false,
+        confirmType: 'done'
+      });
+    } catch (e) {}
+  }
+  this.app.invalidate();
+};
+
+Users.prototype._bindKeyboard = function () {
+  if (this._kbBound) return;
+  this._kbBound = true;
+  const self = this;
+  if (wx.onKeyboardInput) {
+    wx.onKeyboardInput(function (res) {
+      if (!self.form) return;
+      self.form.value = String(res.value || '');
+      self.form.err = '';
+      self.app.invalidate();
+    });
+  }
+  if (wx.onKeyboardConfirm) {
+    wx.onKeyboardConfirm(function (res) {
+      if (!self.form) return;
+      self.form.value = String(res.value || '');
+      self.submitForm();
+    });
+  }
+  if (wx.onKeyboardComplete) {
+    wx.onKeyboardComplete(function () {});
+  }
+};
+
+Users.prototype.closeForm = function () {
+  this.form = null;
+  if (wx.hideKeyboard) { try { wx.hideKeyboard(); } catch (e) {} }
+  this.app.invalidate();
+};
+
+Users.prototype.submitForm = function () {
+  const f = this.form;
+  if (!f) return;
+  const name = f.value;
+  let r;
+  if (f.mode === 'create') {
+    r = Store.add(name);
+    if (r.ok) {
+      Store.setActive(r.user.id);
+      this.closeForm();
+      return;
+    }
+  } else {
+    r = Store.rename(f.uid, name);
+    if (r.ok) { this.closeForm(); return; }
+  }
+  f.err = r.msg || '名字不合规';
+  this.app.invalidate();
+};
+
+Users.prototype._drawForm = function (ctx, W, H) {
+  const f = this.form;
+  ctx.save();
+  ctx.fillStyle = T.overlay;
+  ctx.fillRect(0, 0, W, H);
+
+  const cw = Math.min(W * 0.8, 330);
+  const ch = 236;
+  const cx = (W - cw) * 0.5, cy = (H - ch) * 0.5;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(36,32,26,.22)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 14;
+  UI.fillRoundRect(ctx, cx, cy, cw, ch, 20, T.card);
+  ctx.restore();
+
+  ctx.font = T.serif(20, 700);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '修 改 名 号', cx + cw * 0.5, cy + 26 + 20, 5, 'center');
+
+  ctx.font = T.sans(12, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '本机数据储存 · 名字最长 7 字' : '改名不影响战绩与续弈', cx + cw * 0.5, cy + 55, 1, 'center');
+
+  /* 输入框 */
+  const ix = cx + 24, iw = cw - 48, iy = cy + 78, ih = 46;
+  UI.fillRoundRect(ctx, ix, iy, iw, ih, 12, T.paper);
+  UI.strokeRoundRect(ctx, ix, iy, iw, ih, 12, f.err ? T.accentLine : T.line, 1);
+  ctx.font = T.serif(17, 400);
+  ctx.fillStyle = f.value ? T.ink : T.ink2;
+  const shown = f.value || '请输入名字';
+  UI.drawSpacedText(ctx, shown, ix + iw * 0.5, iy + ih * 0.5 + 6, 2, 'center');
+
+  if (f.err) {
+    ctx.font = T.sans(12, 400);
+    ctx.fillStyle = T.accent;
+    UI.drawSpacedText(ctx, f.err, cx + cw * 0.5, iy + ih + 22, 0.5, 'center');
+  }
+
+  /* 两键：取消（竹青）/ 确定（竹青实心感） */
+  const bw = (cw - 48 - 10) * 0.5, by = cy + ch - 20 - 44, bh = 44;
+  UI.fillRoundRect(ctx, ix, by, bw, bh, 13, T.paper);
+  UI.strokeRoundRect(ctx, ix, by, bw, bh, 13, T.line, 1);
+  ctx.font = T.serif(15, 700);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, '取 消', ix + bw * 0.5, by + 28, 2, 'center');
+
+  UI.fillRoundRect(ctx, ix + bw + 10, by, bw, bh, 13, T.jade);
+  ctx.fillStyle = T.jadeInk || '#F2F8F5';
+  UI.drawSpacedText(ctx, '确 定', ix + bw + 10 + bw * 0.5, by + 28, 2, 'center');
+
+  this._formRects = {
+    cancel: { x: ix, y: by, w: bw, h: bh },
+    ok: { x: ix + bw + 10, y: by, w: bw, h: bh },
+    input: { x: ix, y: iy, w: iw, h: ih }
+  };
+  ctx.restore();
+};
+
+/* ---------- 交互 ---------- */
+Users.prototype.onTap = function (x, y) {
+  if (this.form) {
+    const r = this._formRects;
+    if (!r) return;
+    if (x >= r.cancel.x && x <= r.cancel.x + r.cancel.w && y >= r.cancel.y && y <= r.cancel.y + r.cancel.h) {
+      this.closeForm();
+      return;
+    }
+    if (x >= r.ok.x && x <= r.ok.x + r.ok.w && y >= r.ok.y && y <= r.ok.y + r.ok.h) {
+      this.submitForm();
+      return;
+    }
+    if (x >= r.input.x && x <= r.input.x + r.input.w && y >= r.input.y && y <= r.input.y + r.input.h) {
+      if (wx.showKeyboard) {
+        try { wx.showKeyboard({ defaultValue: this.form.value, maxLength: 10, confirmType: 'done' }); } catch (e) {}
+      }
+    }
+    return;
+  }
+
+  const sy = y + this.scroll;
+  for (let i = 0; i < this.hits.length; i++) {
+    const h = this.hits[i];
+    if (x < h.x || x > h.x + h.w || sy < h.y || sy > h.y + h.h) continue;
+
+    if (h.type === 'back') { this.app.back(); return; }
+    if (h.type === 'manage') { this.managing = !this.managing; this.app.invalidate(); return; }
+    if (h.type === 'edit') { this.openForm('edit', h.uid); return; }
+    if (h.type === 'del') { this._confirmDelete(h.uid); return; }
+    if (h.type === 'add') { this.openForm('create', ''); return; }
+    if (h.type === 'guest') {
+      if (this.managing) return;
+      Store.setActive('');
+      this.app.openLevels(this.gameId);
+      return;
+    }
+    if (h.type === 'acct') {
+      if (this.managing) return;
+      Store.setActive(h.uid);
+      this.app.openLevels(this.gameId);
+      return;
+    }
+  }
+};
+
+Users.prototype._confirmDelete = function (uid) {
+  const u = Store.find(uid);
+  if (!u) return;
+  const self = this;
+  wx.showModal({
+    title: '删 除 用 户',
+    content: '「' + Store.short(u.name) + '」的战绩、存档与对局记录将一并清除，不可恢复。',
+    confirmText: '删除',
+    cancelText: '取消',
+    success: function (res) {
+      if (res.confirm) {
+        Store.remove(uid);
+        self.app.invalidate();
+      }
+    }
+  });
+};
+
+Users.prototype.onDrag = function (dy) {
+  if (this.form) return;
+  this.scroll = UI.clamp(this.scroll - dy, 0, this.L ? this.L.maxScroll : 0);
+  this.app.invalidate();
+};
+
+module.exports = Users;

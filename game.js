@@ -4,7 +4,11 @@
 
 const T = require('./theme.js');
 const UI = require('./core/ui.js');
+const Store = require('./core/store.js');
 const Home = require('./screens/home.js');
+const Users = require('./screens/users.js');
+const Levels = require('./screens/levels.js');
+const Sortition = require('./screens/sortition.js');
 const Play = require('./screens/play.js');
 
 /* ---------- 画布与屏幕参数 ---------- */
@@ -62,7 +66,20 @@ const app = {
     dirty = true;
   },
   openGame: function (id) {
-    const p = new Play(app, id);
+    stack.push(new Users(app, id));
+    dirty = true;
+  },
+  /* 用户页 → 难度页 → 执子页 → 对局，逐层入栈，返回即逐层出栈 */
+  openLevels: function (gameId) {
+    stack.push(new Levels(app, gameId));
+    dirty = true;
+  },
+  openSortition: function (gameId, levelN) {
+    stack.push(new Sortition(app, gameId, levelN));
+    dirty = true;
+  },
+  openPlay: function (gameId, levelN, side) {
+    const p = new Play(app, gameId, { levelN: levelN, side: side });
     if (!p.engine) {
       app.toast('该棋种迁移中');
       return;
@@ -70,8 +87,19 @@ const app = {
     stack.push(p);
     dirty = true;
   },
+  /* 归返大厅：保留栈底，其余全部出栈（各屏 destroy 由 Play 自行处理） */
+  home: function () {
+    while (stack.length > 1) {
+      const s = stack.pop();
+      if (s && s.destroy) s.destroy();
+    }
+    dirty = true;
+  },
   back: function () {
-    if (stack.length > 1) stack.pop();
+    if (stack.length > 1) {
+      const s = stack.pop();
+      if (s && s.destroy) s.destroy();
+    }
     dirty = true;
   }
 };
@@ -185,6 +213,8 @@ wx.onWindowResize(function () {
 /* ---------- 启动 ---------- */
 /* 标题字体先加载：小游戏 wx.loadFont 同步返回 family 名，失败则回落系统宋体 */
 T.loadTitleFont();
+/* 旧版遗留的超 7 字账号启动即清（连同战绩与存档），与 App 版口径一致 */
+Store.pruneLong();
 resizeCanvas();
 stack.push(Home);
 requestAnimationFrame(loop);
