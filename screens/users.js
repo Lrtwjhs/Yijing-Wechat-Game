@@ -399,7 +399,7 @@ Users.prototype.onTap = function (x, y) {
     if (h.type === 'back') { this.app.back(); return; }
     if (h.type === 'manage') { this.managing = !this.managing; this.app.invalidate(); return; }
     if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
-    if (h.type === 'persona') { this.app.toast('真人化未迁移'); return; }
+    if (h.type === 'persona') { P.togglePersona(this.app); return; }
     if (h.type === 'edit') { this.openForm('edit', h.uid); return; }
     if (h.type === 'del') { this._confirmDelete(h.uid); return; }
     if (h.type === 'add') { this.openForm('create', ''); return; }

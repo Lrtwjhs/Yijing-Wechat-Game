@@ -137,7 +137,7 @@ Sortition.prototype.onTap = function (x, y) {
     if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
     if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
-    if (h.type === 'persona') { this.app.toast('真人化未迁移'); return; }
+    if (h.type === 'persona') { P.togglePersona(this.app); return; }
     if (h.type === 'home') { this.app.home(); return; }
     if (h.type === 'side') { this.app.openPlay(this.gameId, this.levelN, h.side); return; }
   }

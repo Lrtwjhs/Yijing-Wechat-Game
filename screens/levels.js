@@ -144,7 +144,7 @@ Levels.prototype.onTap = function (x, y) {
     if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
     if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
-    if (h.type === 'persona') { this.app.toast('真人化未迁移'); return; }
+    if (h.type === 'persona') { P.togglePersona(this.app); return; }
     if (h.type === 'level') { this.app.openSortition(this.gameId, h.n); return; }
   }
 };

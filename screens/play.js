@@ -330,6 +330,7 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     title: this.mod.name,
     pill: Rank.nameOf(this.levelN) + '境',
     btns: [
+      { type: 'persona', on: Persona.isOn() },
       { type: 'snd', off: Sound.isMuted() },
       { type: 'offer', off: !!this.over }
     ]
@@ -868,7 +869,9 @@ Play.prototype.onTap = function (x, y) {
     for (let i = 0; i < hs0.length; i++) {
       const h = hs0[i];
       if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
-      if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
+      if (h.type === 'persona') { this.togglePersona(); return true; }
+      if (h.type === 'persona') { this.togglePersona(); return true; }
+    if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
       if (h.type === 'offer') { this.openMore(); return true; }
       if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
     }
@@ -881,6 +884,7 @@ Play.prototype.onTap = function (x, y) {
       const h = hs[i];
       if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
       if (h.type === 'back') { this.app.back(); return true; }
+      if (h.type === 'persona') { this.togglePersona(); return true; }
       if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
       if (h.type === 'offer') { this.openMore(); return true; }
       if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
@@ -1118,6 +1122,14 @@ Play.prototype.startTicker = function () {
     if (said) self.speak(said);
     self.lastStrengthSeen = s0;
   }, 30000);
+};
+
+/* 页面里的真人化开关：与三页页头同文案；打开后稍待一拍招呼一声 */
+Play.prototype.togglePersona = function () {
+  const on = P.togglePersona(this.app);
+  if (!on) { this.say = null; return; }
+  const self = this;
+  setTimeout(function () { self.speak(Persona.awake()); }, 1000);
 };
 
 /* 长考：AI 单次思考超过 3 秒才开口，免得把「在算」当卡顿 */

@@ -5,6 +5,7 @@
 const T = require('../theme.js');
 const UI = require('../core/ui.js');
 const S = require('../core/svgpath.js');
+const Persona = require('../engine/persona.js');
 
 const APP_VER = '3.3.0 Beta';
 const VER_LINE = 'Version ' + APP_VER + ' ©2026 Lrtwjhs';
@@ -438,6 +439,14 @@ function sidePin(contentEnd, H, safeBottom, opt) {
   };
 }
 
+/* 页头真人化键：与 App 版 bindPersona 同文案，开则提示已开启 */
+function togglePersona(app) {
+  const on = Persona.toggle();
+  app.toast(on ? '打开AI真人化体验互动' : '关闭AI真人化体验互动');
+  app.invalidate();
+  return on;
+}
+
 function foot(ctx, W, top, opt) {
   opt = opt || {};
   const poem = opt.poem || '人生如逆旅 · 我亦是行人';
@@ -505,6 +514,7 @@ module.exports = {
   levelDots: levelDots,
   who: who,
   foot: foot,
+  togglePersona: togglePersona,
   footPin: footPin,
   sidePin: sidePin
 };
