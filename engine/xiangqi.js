@@ -1624,8 +1624,8 @@ const Game = (function () {
     rows: 10,
     vb: { w: VW, h: VH },
     sides: [
-      { id: 'red', name: '执红', desc: '红方先行 · 当门炮' },
-      { id: 'black', name: '执黑', desc: '黑方后行 · 屏风马' }
+      { id: 'red', name: '执红', desc: '红方先行 · 兵贵神速' },
+      { id: 'black', name: '执黑', desc: '黑方后行 · 以静制动' }
     ],
     create: create
   };

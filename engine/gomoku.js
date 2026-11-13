@@ -580,7 +580,7 @@ module.exports = {
   cols: N,
   rows: N,
   sides: [
-    { id: 'black', name: '执黑', desc: '黑棋先行 · 抢占先机' },
+    { id: 'black', name: '执黑', desc: '黑棋先行 · 先发制人' },
     { id: 'white', name: '执白', desc: '白棋后行 · 后发制人' }
   ],
   create: create

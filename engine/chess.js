@@ -1698,7 +1698,7 @@ const Game = (function () {
     rows: 8,
     vb: { w: VW, h: VH },
     sides: [
-      { id: 'white', name: '执白', desc: '白方先行 · 抢占中心' },
+      { id: 'white', name: '执白', desc: '白方先行 · 先手为王' },
       { id: 'black', name: '执黑', desc: '黑方后行 · 后发制人' }
     ],
     create: create
