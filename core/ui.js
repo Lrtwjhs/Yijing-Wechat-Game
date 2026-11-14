@@ -126,6 +126,9 @@ let pressP = 0;           /* 按压强度 0..1 */
 let pressAt = 0;
 
 function pressBegin(key) {
+  /* 换了一块按下时把强度归零：否则新块会以旧块残留的强度起手，看着像"一按就到位"。
+     旧块此刻已不再匹配（pressLast 换成新键），归零不会让它闪一下。 */
+  if (key && key !== (pressKey || pressLast)) pressP = 0;
   if (key) { pressKey = key; pressLast = key; }
   pressAt = Date.now();
 }

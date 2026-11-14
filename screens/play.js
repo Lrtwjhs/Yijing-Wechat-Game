@@ -1138,10 +1138,11 @@ Play.prototype.pressAt = function (x, y) {
   const hs = this.hits || [];
   if (this.over && !this.over.hidden) {
     if (inRect(x, y, this.overReview)) return { pk: 'rbtn:review' };
-    /* 结算卡铺满下半屏，但顶栏图标仍可点（同 onTap 的处置） */
+    /* 结算卡铺满下半屏，但顶栏图标仍可点（同 onTap 的处置）；
+       返回钮此时没有动作（App 版 #verdictOverlay 全屏拦截），不给按下态免得空响 */
     for (let i = 0; i < hs.length; i++) {
       const h = hs[i];
-      if (!h.pk) continue;
+      if (!h.pk || h.type === 'back') continue;
       if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
       return h;
     }
@@ -1199,8 +1200,7 @@ Play.prototype.onTap = function (x, y) {
       const h = hs0[i];
       if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
       if (h.type === 'persona') { this.togglePersona(); return true; }
-      if (h.type === 'persona') { this.togglePersona(); return true; }
-    if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
+      if (h.type === 'snd') { Sound.toggleWith(this.app); this.app.invalidate(); return true; }
       if (h.type === 'offer') { this.openMore(); return true; }
       if (h.type === 'theme') { this.applyTheme(h.id); return true; }
     }
@@ -1214,7 +1214,7 @@ Play.prototype.onTap = function (x, y) {
       if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
       if (h.type === 'back') { this.askLeave(false); return true; }
       if (h.type === 'persona') { this.togglePersona(); return true; }
-      if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
+      if (h.type === 'snd') { Sound.toggleWith(this.app); this.app.invalidate(); return true; }
       if (h.type === 'offer') { this.openMore(); return true; }
       if (h.type === 'theme') { this.applyTheme(h.id); return true; }
       if (h.type === 'home') { this.askLeave(true); return true; }
@@ -1230,9 +1230,7 @@ Play.prototype.onTap = function (x, y) {
 
     if (h.type === 'back') { this.askLeave(false); return true; }
     if (h.type === 'snd') {
-      const m = Sound.toggle();
-      this.app.toast(m ? '音效已关闭' : '音效已开启');
-      if (!m) Sound.play('place');
+      Sound.toggleWith(this.app);
       this.app.invalidate();
       return true;
     }
