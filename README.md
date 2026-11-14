@@ -63,8 +63,28 @@ yijing-wechat/
 │   └── chess.js            国际象棋（规则/AI 取 App 版 5-1042 行）
 ├── adapt/                  旧版页面适配层
 ├── legacy/                 v0.1.0 小程序结构存档，不参与打包
+├── tools/
+│   └── dev.js              命令行驱动开发者工具（开项目/编译出码/读日志），不参与打包
 └── docs/                   工作日志
 ```
+
+## 二·五、命令行驱动开发者工具
+
+前提：**微信开发者工具已打开**（本机路径 `D:\Program Files (x86)\Tencent\微信web开发者工具`，可用环境变量 `YJ_IDE_CLI` 覆盖），且「设置 → 安全设置 → 服务端口」为开、账号已登录。
+
+```bash
+node tools/dev.js status    # IDE 端口、登录状态
+node tools/dev.js open      # 把本项目开到 IDE 里，不用手点导入
+node tools/dev.js build     # 编译 + 出真机预览码 _preview/qr.png + 报包体积
+node tools/dev.js log 20    # 最近日志里的错误行
+node tools/dev.js quit      # 关闭 IDE
+```
+
+`build` 兼作编译门禁：编译不过会打印原因并返回非零退出码，比在 IDE 里肉眼看控制台可靠。实测本版包体积 1.06 MB，占主包上限 4 MB 的 27%。
+
+**注意**：`tools/` 已加入 `project.config.json` 的 `packOptions.ignore`。不放进去的话，工具脚本会被小游戏编译器当成游戏代码打包并报 `SyntaxError`——这是踩过的坑。
+
+已知边界：`miniprogram-automator` 对**小游戏**不适用（能 connect，但 `screenshot` / `evaluate` / `callWxMethod` 全部超时，小游戏无 AppService 页面上下文），所以模拟器里的点按与截图无法自动化，这部分只能人眼看或上真机。
 
 ## 三、已实现（v0.3.0）
 
