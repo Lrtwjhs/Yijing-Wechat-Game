@@ -9,6 +9,7 @@ const UI = require('../core/ui.js');
 const Icons = require('../core/icons.js');
 const S = require('../core/svgpath.js');
 const About = require('../core/about.js');
+const P = require('../core/page.js');
 
 /* 顺序与文案照 App 版 GAMES：五子 → 黑白 → 围棋 → 象棋 → 国象 */
 const GAMES = [
@@ -28,9 +29,8 @@ const SEAL_PATHS = [
   { d: 'M4.6 42.2c3.6-.7 11-.7 14.6 0M11.9 42v-7.4M11.9 34.6c-1.2-2-2.9-3.5-4.7-4.2M11.9 34.6c1.2-2 2.9-3.5 4.7-4.2', w: 1.2, a: 1 }
 ];
 
-/* 版本与署名：照 App 版 VER_LINE，不自己编 */
-const APP_VER = '3.3.0 Beta';
-const VER_LINE = 'Version ' + APP_VER + ' ©2026 Lrtwjhs';
+/* 版本与署名：统一取 core/page.js 的单一定义，避免两处各写一份导致页脚与关于页对不上 */
+const VER_LINE = P.VER_LINE;
 
 /* 行盒基线：top 为行盒顶，size 为字号，lh 为行高倍数（默认 1.4） */
 function baseline(top, size, lh) {

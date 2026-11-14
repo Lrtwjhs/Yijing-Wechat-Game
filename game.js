@@ -279,6 +279,15 @@ wx.onShow(function () {
   dirty = true;
 });
 
+/* 切后台即落档：对应 App 版 visibilitychange 的 flushSave。
+   对局每落一手本来就写盘，这里补的是「礼数余量 / 对手情绪在两手之间变化」的那一小段。 */
+wx.onHide(function () {
+  const top = stack[stack.length - 1];
+  if (top && top.saveNow) {
+    try { top.saveNow(); } catch (e) {}
+  }
+});
+
 wx.onWindowResize(function () {
   resizeCanvas();
 });
