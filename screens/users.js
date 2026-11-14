@@ -45,36 +45,43 @@ Users.prototype._meta = function () {
 
 Users.prototype.layout = function (W, H, safeTop, safeBottom) {
   const head = { bottom: (safeTop || 0) + HEAD_H };
-  const heroH = 24 + 32.2 + 12 + 17.5 + 26;
-  let y = head.bottom;
+  /* 与 App 版 .uhero 同构：上 24 + 题行 30 + 隔 12 + 副题行 16 + 下 26 = 108 */
+  const heroH = 24 + 30 + 12 + 16 + 26;
+  const top = head.bottom;
 
   const rows = [];
-  /* 访客卡 */
+  /* 分节也进 rows：首个离副题 2px，之后每个离上卡 18px、离下卡 9px。
+     App 版 .usec 的 margin 2px/9px 与 .usec.sec 的 margin-top 18px 不折叠
+     （父级是 flex 列），所以卡片 12px 下距之上还要再叠 18px。 */
+  rows.push({ kind: 'sec', text: '访 客', h: 25, top: 2 });
   rows.push({ kind: 'guest', h: ROW_H });
+
   const list = Store.list();
-  if (list.length) rows.push({ kind: 'sec', h: 22, text: '注 册' });
+  if (list.length) rows.push({ kind: 'sec', text: '注 册', h: 41, top: 18, jade: true });
   for (let i = 0; i < list.length; i++) {
     rows.push({ kind: 'acct', h: ROW_H, user: list[i] });
   }
   if (list.length < Store.MAX) rows.push({ kind: 'add', h: ROW_H });
 
-  let contentY = y + heroH + 2;
-  /* 首处分节（访客） */
-  contentY += 22;
-
+  let cy = top + heroH;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    r.y = contentY;
-    contentY += r.h + (r.kind === 'sec' ? 0 : ROW_GAP);
+    r.y = cy;
+    if (r.kind === 'sec') {
+      r.textTop = cy + r.top;    /* 分节文字顶，绘制时按它取基线 */
+      cy += r.h;                 /* 25 / 41 已含自身上下边距 */
+    } else {
+      cy += r.h + ROW_GAP;
+    }
   }
 
   /* 落款按 .home-foot 的 margin-top:auto 贴底：内容短于屏幕时钉在屏底 */
-  const foot = P.footPin(contentY, H, safeBottom, {});
+  const foot = P.footPin(cy, H, safeBottom, {});
   const contentH = foot.bottom;
   const maxScroll = Math.max(0, contentH - H);
   return {
     W: W, H: H, head: head, heroTop: head.bottom, rows: rows,
-    contentY: y + heroH + 2, contentH: contentH, foot: foot,
+    contentY: top + heroH, contentH: contentH, foot: foot,
     maxScroll: maxScroll
   };
 };
@@ -118,17 +125,14 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   ctx.font = T.serif(12.5, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '如 人 之 名 · 如 树 之 影', W * 0.5, P.baseline(hy + 32.2 + 12, 12.5), 2.5, 'center');
-
-  /* ---- 首处分节 ---- */
-  P.section(ctx, 22, L.contentY - 18, W - 44, '访 客', false);
+  UI.drawSpacedText(ctx, '如 人 之 名 · 如 树 之 影', W * 0.5, P.baseline(hy + 30 + 12, 12.5), 2.5, 'center');
 
   /* ---- 行：逐个错峰 55ms 浮起（分节行不参与计数） ---- */
   let ri = 0;
   for (let i = 0; i < L.rows.length; i++) {
     const r = L.rows[i];
     if (r.kind === 'sec') {
-      P.section(ctx, 22, r.y + 14, W - 44, r.text, true);
+      P.section(ctx, 22, r.textTop + 9, W - 44, r.text, !!r.jade);
       continue;
     }
     const rise = UI.rise(this.born, ri);

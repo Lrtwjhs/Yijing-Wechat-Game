@@ -148,11 +148,13 @@ function head(ctx, W, safeTop, opt) {
     UI.drawSpacedText(ctx, opt.pill, px + 11, cy + 2 + 6, 1.5, 'left');
   }
 
-  /* 右侧图标组：自右往左排，与 App 版 DOM 顺序一致（最后一枚最靠右） */
+  /* 右侧图标组：自右往左排，与 App 版 DOM 顺序一致（最后一枚最靠右）。
+     间距 42 = 38 按钮 + 4 净距：App 版 .ghead 是 gap:10 且 #btnPersona
+     margin-right:-6，实测三枚中心恒差 42，最右一枚中心落在 W-33。 */
   const list = opt.btns || [];
   const btns = [];
   for (let i = list.length - 1; i >= 0; i--) {
-    const cx = W - 14 - h * 0.5 - (list.length - 1 - i) * 32;
+    const cx = W - 14 - h * 0.5 - (list.length - 1 - i) * 42;
     iconBtn(ctx, cx, cy, list[i].type, list[i]);
     btns.push({ type: list[i].type, x: cx - h * 0.5, y: padTop, w: h, h: h });
   }
