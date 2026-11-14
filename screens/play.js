@@ -10,6 +10,7 @@ const Rank = require('../engine/rank.js');
 const Persona = require('../engine/persona.js');
 const Respond = require('../engine/respond.js');
 const Store = require('../core/store.js');
+const Hist = require('../core/hist.js');
 const GAMES = require('../core/games.js').GAMES;
 
 const SAVE_PREFIX = 'yj_save_v1_';
@@ -53,6 +54,7 @@ function Play(app, gameId, opts) {
   this.leaveLockMsg = '';
   this.offerLocked = false;    /* 礼数入口临时锁定：围棋数棋中 */
   this.recorded = false;       /* 本局是否已记账 */
+  this.startedAt = Date.now(); /* 本局起算时刻：终局流水记时长用 */
   this.engine = null;
 
   if (!this.mod) return;
@@ -147,6 +149,21 @@ Play.prototype.makeCtx = function () {
       if (!self.recorded) {
         self.recorded = true;
         try { Store.record(self.gameId, self.side, self.levelN, result); } catch (e) {}
+        /* 终局流水：只写不读，为将来复盘留底（字段与 App 版 Hist 一致） */
+        try {
+          let n = 0;
+          try { n = (self.engine && self.engine.moves) ? (self.engine.moves() | 0) : 0; } catch (e) { n = 0; }
+          Hist.push({
+            ts: Date.now(),
+            game: self.gameId,
+            side: self.side,
+            lv: self.levelN,
+            res: result,
+            why: why || '终局',
+            n: n,
+            dur: self.startedAt ? Math.max(0, Math.round((Date.now() - self.startedAt) / 1000)) : 0
+          }, Store.active());
+        } catch (e) {}
       }
       self.clearSave();
       self.thinkStop();          /* 结算一出，长考与陪话都立刻收 */
@@ -187,6 +204,7 @@ Play.prototype.makeCtx = function () {
     newGame: function () {
       self.resetOffers();     /* 新的一局：余量给满、冷却归零 */
       self.recorded = false;  /* 也重新记账 */
+      self.startedAt = Date.now();   /* 用时从头算（同 App 版 ctx.newGame） */
       self.clearSave();
       self.saveNow();
     },
@@ -1159,6 +1177,7 @@ Play.prototype.onTap = function (x, y) {
     if (inRect(x, y, this.overAgain)) {
       this.over = null;
       this.recorded = false;      /* 新一局重新记账 */
+      this.startedAt = Date.now();/* 用时也从头算 */
       this.resetOffers();
       this.engine.restart();
       this.saveNow();

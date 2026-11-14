@@ -7,6 +7,9 @@ const KEY_STATS = 'yj_stats_v2';
 const MAX = 5;
 const RESERVED = ['访客', '无迹访客', '游客', '电脑', 'ai', 'guest'];
 
+/* 流水独立成模块；hist 不反过来依赖 store，故无循环 require */
+const Hist = require('./hist.js');
+
 function read(key, fallback) {
   try {
     const v = wx.getStorageSync(key);
@@ -153,6 +156,7 @@ function remove(id) {
   write(KEY_USERS, d);
   dropStats(id);
   try { wx.removeStorageSync(savePrefix(id)); } catch (e) {}
+  Hist.drop(id);      /* 流水一并清掉，同 App 版 deleteUser */
 }
 
 function rename(id, name) {
@@ -187,6 +191,7 @@ function pruneLong() {
   for (let k = 0; k < gone.length; k++) {
     dropStats(gone[k]);
     try { wx.removeStorageSync(savePrefix(gone[k])); } catch (e) {}
+    Hist.drop(gone[k]);
   }
   return gone.length;
 }
