@@ -66,12 +66,24 @@ function play(kind) {
   } catch (e) {}
 }
 
+function toggle() {
+  muted = !muted;
+  try { wx.setStorageSync('yj_mute', muted ? '1' : '0'); } catch (e) {}
+  return muted;
+}
+
+/* 开关 + 提示：App 版 bindSound 每次切换都吐一句并试听一声，
+   账号页 / 难度页 / 执子页 / 对局页四处入口共用这一份，避免有屏开机时哑着没反应 */
+function toggleWith(app) {
+  const m = toggle();
+  if (app && app.toast) app.toast(m ? '音效已关闭' : '音效已开启');
+  if (!m) play('place');
+  return m;
+}
+
 module.exports = {
   play: play,
   isMuted: function () { return muted; },
-  toggle: function () {
-    muted = !muted;
-    try { wx.setStorageSync('yj_mute', muted ? '1' : '0'); } catch (e) {}
-    return muted;
-  }
+  toggle: toggle,
+  toggleWith: toggleWith
 };

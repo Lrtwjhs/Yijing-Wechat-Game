@@ -167,7 +167,7 @@ Sortition.prototype.onTap = function (x, y) {
     const h = this.hits[i];
     if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
-    if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
+    if (h.type === 'snd') { Sound.toggleWith(this.app); this.app.invalidate(); return; }
     if (h.type === 'persona') { P.togglePersona(this.app); return; }
     if (h.type === 'home') {
       /* 同 App 版：归返大厅先问一句，免得误触丢掉选好的档位与执子 */

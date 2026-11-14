@@ -164,7 +164,7 @@ Levels.prototype.onTap = function (x, y) {
     const py = h.fixed ? y : sy;      /* 页头不随列表滚动 */
     if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
-    if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return; }
+    if (h.type === 'snd') { Sound.toggleWith(this.app); this.app.invalidate(); return; }
     if (h.type === 'persona') { P.togglePersona(this.app); return; }
     if (h.type === 'level') { this.app.openSortition(this.gameId, h.n); return; }
   }
