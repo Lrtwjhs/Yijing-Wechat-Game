@@ -482,9 +482,9 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
       { type: 'offer', off: !!this.offerLocked }
     ]
   });
-  hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
   for (let i = 0; i < hd.btns.length; i++) {
-    hits.push({ type: hd.btns[i].type, x: hd.btns[i].x, y: hd.btns[i].y, w: hd.btns[i].w, h: hd.btns[i].h });
+    hits.push({ type: hd.btns[i].type, x: hd.btns[i].x, y: hd.btns[i].y, w: hd.btns[i].w, h: hd.btns[i].h, pk: hd.btns[i].pk });
   }
 
   /* ---- 状态区：主题圆点（上三分之一留白处） ---- */
@@ -598,7 +598,7 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   /* ---- 落款区：归返钮 + 诗句 + 作者印 + 版本行 ---- */
   P.homeBtn(ctx, W * 0.5, L.btnCY);
-  hits.push({ type: 'home', x: W * 0.5 - 23, y: L.btnCY - 23, w: 46, h: 46 });
+  hits.push({ type: 'home', x: W * 0.5 - 23, y: L.btnCY - 23, w: 46, h: 46, pk: 'homebtn' });
   P.foot(ctx, W, L.lineY, { poem: '人 生 如 棋 · 落 子 慎 悔', sealTop: L.sealTop, verY: L.verY });
 
   /* ---- 对手台词气泡：压在棋盘之上、浮层之下 ---- */
@@ -643,9 +643,19 @@ Play.prototype._themeDots = function (ctx, L, hits) {
 /* 控制按钮：1px 描边、card 底、13.5px sans 字距 2、圆角 12，禁用淡化到 38% */
 Play.prototype.drawBtn = function (ctx, r) {
   const on = r.on;
+  const key = 'cbtn:' + r.id;
+  /* 置灰键不响应按压：App 版 `.cbtn[disabled]{pointer-events:none}` 连 :active 都点不出来 */
+  const amt = on ? UI.press.amt(key) : 0;
   ctx.save();
   if (!on) ctx.globalAlpha = 0.38;
   UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.card);
+  /* 按下底色收到纸色：`.cbtn:active{background:var(--paper)}`，App 侧是 .12s 过渡 */
+  if (amt > 0) {
+    ctx.save();
+    ctx.globalAlpha *= amt;
+    UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.paper);
+    ctx.restore();
+  }
   UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.line, 1);
   ctx.font = T.sans(13.5, 400);
   ctx.fillStyle = T.ink;
@@ -703,6 +713,8 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     this.menuRects.push(r);
 
     const usable = it.on !== false;
+    /* App 版 `.orow:active{transform:scale(.982)}`，绕行心微缩 */
+    UI.press.around(ctx, 'orow:' + i, r.x + r.w * 0.5, r.y + r.h * 0.5, 0.982, function () {
     ctx.save();
     if (!usable) ctx.globalAlpha = 0.42;
     UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 14, T.paper);
@@ -726,6 +738,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
       UI.drawSpacedText(ctx, it.extra, r.x + r.w - 15, r.y + rowH * 0.5 + 5, 1, 'right');
     }
     ctx.restore();
+    });
     my += rowH + rowGap;
   }
 
@@ -1054,6 +1067,11 @@ Play.prototype.drawOver = function (ctx, W, H) {
   UI.drawSpacedText(ctx, '返回大厅', this.overHome.x + bw * 0.5, btnY + 27, 1, 'center');
 
   UI.fillRoundRect(ctx, this.overReview.x, btnY, bw, btnH, 13, T.card2);
+  /* App 版 `.rbtn.review:active{filter:brightness(.97)}`：叠 3% 黑即等价压暗 */
+  const revA = UI.press.amt('rbtn:review');
+  if (revA > 0) {
+    UI.fillRoundRect(ctx, this.overReview.x, btnY, bw, btnH, 13, 'rgba(0,0,0,' + (0.03 * revA).toFixed(4) + ')');
+  }
   UI.strokeRoundRect(ctx, this.overReview.x, btnY, bw, btnH, 13, T.goldLine, 1);
   ctx.fillStyle = T.gold;
   UI.drawSpacedText(ctx, '查看战局', this.overReview.x + bw * 0.5, btnY + 27, 1, 'center');
@@ -1085,6 +1103,49 @@ function wrapLines(ctx, text, maxW) {
   }
   return out;
 }
+
+/* 按下命中：分层次序与 onTap 一致（浮层 > 结算卡 > 页头与落款 > 控条 > 棋盘）。
+   只回报带 pk 的块；棋盘落子与路数胶囊不加按压态（App 版也没有 :active）。 */
+Play.prototype.pressAt = function (x, y) {
+  if (this.askBox) {
+    if (this.askBox.menu) {
+      const rows = this.menuRects || [];
+      for (let i = 0; i < rows.length; i++) {
+        if (inRect(x, y, rows[i])) return { pk: 'orow:' + i };
+      }
+    }
+    return null;      /* 二次确认浮层：App 版 .cbtn2 无 :active，不缩 */
+  }
+
+  const hs = this.hits || [];
+  if (this.over && !this.over.hidden) {
+    if (inRect(x, y, this.overReview)) return { pk: 'rbtn:review' };
+    /* 结算卡铺满下半屏，但顶栏图标仍可点（同 onTap 的处置） */
+    for (let i = 0; i < hs.length; i++) {
+      const h = hs[i];
+      if (!h.pk) continue;
+      if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
+      return h;
+    }
+    return null;
+  }
+
+  for (let i = 0; i < hs.length; i++) {
+    const h = hs[i];
+    if (!h.pk) continue;
+    if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
+    return h;
+  }
+
+  const L = this.L;
+  if (L && L.btns) {
+    for (let i = 0; i < L.btns.length; i++) {
+      const b = L.btns[i];
+      if (b.on && inRect(x, y, b)) return { pk: 'cbtn:' + b.id };
+    }
+  }
+  return null;
+};
 
 Play.prototype.onTap = function (x, y) {
   const L = this.L;

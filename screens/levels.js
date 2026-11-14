@@ -71,10 +71,10 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     title: meta.name, en: meta.en,
     btns: [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }]
   });
-  this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
   for (let i = 0; i < hd.btns.length; i++) {
     const b2 = hd.btns[i];
-    this.hits.push({ type: b2.type, fixed: true, x: b2.x, y: b2.y, w: b2.w, h: b2.h });
+    this.hits.push({ type: b2.type, fixed: true, x: b2.x, y: b2.y, w: b2.w, h: b2.h, pk: b2.pk });
   }
 
   ctx.save();
@@ -116,7 +116,11 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 Levels.prototype._row = function (ctx, W, r) {
   const x = PADX, w = W - PADX * 2, y = r.y, h = r.h;
   const lv = r.lv;
+  const key = 'level:' + lv.n;
+  const gameId = this.gameId;      /* 闭包内 this 会丢，先取出来 */
 
+  /* App 版 `.lrow:active{transform:scale(.978)}` */
+  UI.press.around(ctx, key, x + w * 0.5, y + h * 0.5, 0.978, function () {
   P.cardRow(ctx, x, y, w, h, {});
 
   /* 名称 21/700 字距 2.5 */
@@ -125,7 +129,7 @@ Levels.prototype._row = function (ctx, W, r) {
   const nw = UI.drawSpacedText(ctx, lv.name, x + 20, P.baseline(y + 19, 21), 2.5, 'left');
 
   /* 战绩金标：gold-tint 底 + gold 字，padding 1 8，radius 8 */
-  const rec = Store.levelLabel(this.gameId, lv.n);
+  const rec = Store.levelLabel(gameId, lv.n);
   if (rec) {
     ctx.font = T.sans(11.5, 600);
     const rw = UI.measureSpaced(ctx, rec, 0.4);
@@ -144,8 +148,13 @@ Levels.prototype._row = function (ctx, W, r) {
   const sealX = x + w - 20 - 36 - 13 - (5 * 6 + 4 * 5);
   P.levelSeal(ctx, sealX + 18, y + h * 0.5, lv.n, 36);
   P.levelDots(ctx, sealX + 36 + 13, y + h * 0.5, lv.n);
+  });
 
-  this.hits.push({ type: 'level', x: x, y: y, w: w, h: h, n: lv.n });
+  this.hits.push({ type: 'level', x: x, y: y, w: w, h: h, n: lv.n, pk: key });
+};
+
+Levels.prototype.pressAt = function (x, y) {
+  return UI.press.pick(this.hits, x, y, this.scroll);
 };
 
 Levels.prototype.onTap = function (x, y) {

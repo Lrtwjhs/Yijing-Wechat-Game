@@ -108,6 +108,91 @@ function rising(born, n) {
   return Date.now() - (born || 0) < RISE_MS + (n || 0) * RISE_DELAY + 16;
 }
 
+/* ---------- 按压缩放 ----------
+   对自 App 版 CSS 的两条口径：
+     `.gcard:active{transform:scale(.978)}` + `transition:transform .13s ease`
+   即按下 130ms 收到最小、抬手 130ms 弹回，不是瞬间跳变。小游戏没有 CSS，
+   只能自己算强度 p(0..1)，绘制时围绕块心套 1-(1-min)*p。
+
+   用法：
+     绘制可点块 → pressAround(ctx, 'game:gomoku', cx, cy, 0.978, function () { ... });
+     触摸侧   → 触摸开始 pickPress(hits, x, y, scroll) 得 { pk }，press.begin(pk)；
+                抬手 / 取消 / 转为拖动时 press.end()。
+   主循环每帧调一次 press.tick()，并据 press.busy() 决定是否继续重绘。 */
+const PRESS_MS = 130;
+let pressKey = null;      /* 当前按住的那块 */
+let pressLast = null;     /* 最近涉及的键：抬手后靠它把剩余强度淡回去 */
+let pressP = 0;           /* 按压强度 0..1 */
+let pressAt = 0;
+
+function pressBegin(key) {
+  if (key) { pressKey = key; pressLast = key; }
+  pressAt = Date.now();
+}
+
+function pressEnd() {
+  pressKey = null;
+  pressAt = Date.now();
+}
+
+function pressTick() {
+  const now = Date.now();
+  const dt = Math.min(200, Math.max(0, now - pressAt));
+  pressAt = now;
+  const target = pressKey ? 1 : 0;
+  const step = dt / PRESS_MS;
+  if (pressP < target) pressP = Math.min(target, pressP + step);
+  else if (pressP > target) pressP = Math.max(target, pressP - step);
+  if (pressP === 0 && !pressKey) pressLast = null;
+}
+
+function pressAmt(key) {
+  return (key && key === (pressKey || pressLast)) ? pressP : 0;
+}
+
+function pressBusy() {
+  return pressP > 0 || !!pressKey;
+}
+
+/* 换屏时清零：否则刚点过的键名（back / homebtn 等）会在新屏上闪一下按下态 */
+function pressReset() {
+  pressKey = null;
+  pressLast = null;
+  pressP = 0;
+}
+
+/* 当前缩放比：不在按压的块恒为 1，不额外 save/restore */
+function pressScale(key, min) {
+  const a = pressAmt(key);
+  return a ? 1 - (1 - (min || 0.978)) * a : 1;
+}
+
+/* 围绕 (cx,cy) 缩放后执行绘制；未按压时直通，不产生额外开销 */
+function pressAround(ctx, key, cx, cy, min, fn) {
+  const s = pressScale(key, min);
+  if (s === 1) { fn(); return; }
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.translate(-cx, -cy);
+  fn();
+  ctx.restore();
+}
+
+/* 命中查询：hits 里带 pk 的项才参与按压（页头钮、控条、行、结算键各有其键）。
+   fixed 为页头这类不随滚动移动的项，scroll 为当前滚动位移。 */
+function pickPress(hits, x, y, scroll) {
+  if (!hits || !hits.length) return null;
+  for (let i = 0; i < hits.length; i++) {
+    const h = hits[i];
+    if (!h.pk) continue;
+    const py = h.fixed ? y : y + (scroll || 0);
+    if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
+    return h;
+  }
+  return null;
+}
+
 module.exports = {
   roundRectPath: roundRectPath,
   fillRoundRect: fillRoundRect,
@@ -119,5 +204,16 @@ module.exports = {
   lerp: lerp,
   easeOut: easeOut,
   rise: rise,
-  rising: rising
+  rising: rising,
+  press: {
+    begin: pressBegin,
+    end: pressEnd,
+    tick: pressTick,
+    amt: pressAmt,
+    busy: pressBusy,
+    reset: pressReset,
+    scale: pressScale,
+    around: pressAround,
+    pick: pickPress
+  }
 };

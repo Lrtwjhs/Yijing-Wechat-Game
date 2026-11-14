@@ -141,7 +141,7 @@ Home.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   /* ---- 朱印（关于弈境） ---- */
   this._seal(ctx, L);
-  hits.push({ type: 'seal', x: L.sealX, y: L.sealY, w: L.sealSize, h: L.sealSize });
+  hits.push({ type: 'seal', x: L.sealX, y: L.sealY, w: L.sealSize, h: L.sealSize, pk: 'seal' });
 
   /* ---- 主题圆点 ---- */
   this._dots(ctx, L);
@@ -203,10 +203,13 @@ Home.prototype._seal = function (ctx, L) {
   const size = L.sealSize;
   const cx = L.sealX + size * 0.5;
   const cy = L.sealY + size * 0.5;
+  /* App 版 `.seal:active{transform:rotate(-4deg) scale(.94)}`：按下收到 .94，旋转角不变 */
+  const ps = UI.press.scale('seal', 0.94);
 
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(-4 * Math.PI / 180);
+  ctx.scale(ps, ps);
   ctx.translate(-cx, -cy);
 
   UI.withShadow(ctx, T.accentGlow, 12, 4, function () {
@@ -265,7 +268,10 @@ Home.prototype._card = function (ctx, L, i, g) {
   const y = L.cardsTop + i * (L.cardH + L.cardGap);
   const w = L.cardsW;
   const h = L.cardH;
+  const key = 'game:' + g.id;
 
+  /* App 版 `.gcard:active{transform:scale(.978)}`，绕卡片中心缩 */
+  UI.press.around(ctx, key, x + w * 0.5, y + h * 0.5, 0.978, function () {
   /* 卡片投影 0 3px 18px rgba(...,.07) */
   UI.withShadow(ctx, T.shadow, T.shadowBlur, T.shadowY, function () {
     UI.fillRoundRect(ctx, x, y, w, h, 18, T.card);
@@ -302,11 +308,12 @@ Home.prototype._card = function (ctx, L, i, g) {
   ctx.translate(x + w - 18 - 16, y + (h - 16) * 0.5);
   S.strokePath(ctx, 'M6 3l5 5-5 5', T.ink2, 1.8, 'round', 'round');
   ctx.restore();
+  });
 
   /* 未迁移的棋种不加灰罩：App 版五棋同权，压暗会让整页看起来"坏了一半"。
      点进去才提示，视觉上保持原样。 */
 
-  hits.push({ type: 'game', id: g.id, ready: g.ready, x: x, y: y, w: w, h: h });
+  hits.push({ type: 'game', id: g.id, ready: g.ready, x: x, y: y, w: w, h: h, pk: key });
 };
 
 Home.prototype._authorSeal = function (ctx, L) {
@@ -333,6 +340,12 @@ Home.prototype._authorSeal = function (ctx, L) {
 };
 
 /* ---------- 交互 ---------- */
+/* 按下命中：给 game.js 的 touchstart 用，只回报带 pk 的可点块 */
+Home.prototype.pressAt = function (x, y) {
+  if (this.aboutOn && this.about.pressAt) return this.about.pressAt(x, y);
+  return UI.press.pick(hits, x, y, this.scroll);
+};
+
 Home.prototype.onTap = function (x, y, app) {
   if (this.aboutOn) {
     if (this.about.onTap(x, y) === 'close') this.aboutOn = false;

@@ -72,19 +72,23 @@ const app = {
     dirty = true;
   },
   openGame: function (id) {
+    UI.press.reset();
     stack.push(new Users(app, id));
     dirty = true;
   },
   /* 用户页 → 难度页 → 执子页 → 对局，逐层入栈，返回即逐层出栈 */
   openLevels: function (gameId) {
+    UI.press.reset();
     stack.push(new Levels(app, gameId));
     dirty = true;
   },
   openSortition: function (gameId, levelN) {
+    UI.press.reset();
     stack.push(new Sortition(app, gameId, levelN));
     dirty = true;
   },
   openPlay: function (gameId, levelN, side) {
+    UI.press.reset();
     const p = new Play(app, gameId, { levelN: levelN, side: side });
     if (!p.engine) {
       app.toast('该棋种迁移中');
@@ -95,6 +99,7 @@ const app = {
   },
   /* 归返大厅：保留栈底，其余全部出栈（各屏 destroy 由 Play 自行处理） */
   home: function () {
+    UI.press.reset();
     while (stack.length > 1) {
       const s = stack.pop();
       if (s && s.destroy) s.destroy();
@@ -102,6 +107,7 @@ const app = {
     dirty = true;
   },
   back: function () {
+    UI.press.reset();
     if (stack.length > 1) {
       const s = stack.pop();
       if (s && s.destroy) s.destroy();
@@ -205,6 +211,10 @@ function loop(ts) {
   const topScr = stack[stack.length - 1];
   if (topScr && topScr.animating && topScr.animating()) dirty = true;
 
+  /* 按压强度逐帧推进：收在 130ms、弹回也是 130ms，必须持续重绘才看得到 */
+  UI.press.tick();
+  if (UI.press.busy()) dirty = true;
+
   if (dirty) {
     render();
     dirty = false;
@@ -226,12 +236,23 @@ wx.onTouchStart(function (e) {
   sy = t.clientY;
   lastY = sy;
   moved = false;
+  /* 按下即登记按压块：各屏在绘制时给可点项带 pk，这里只做一次命中查询 */
+  const top = stack[stack.length - 1];
+  const hit = top && top.pressAt ? top.pressAt(sx, sy) : null;
+  if (hit && hit.pk) {
+    UI.press.begin(hit.pk);
+    dirty = true;
+  }
 });
 
 wx.onTouchMove(function (e) {
   const t = e.touches && e.touches[0];
   if (!t) return;
-  if (Math.abs(t.clientX - sx) > MOVE_TOL || Math.abs(t.clientY - sy) > MOVE_TOL) moved = true;
+  if (Math.abs(t.clientX - sx) > MOVE_TOL || Math.abs(t.clientY - sy) > MOVE_TOL) {
+    /* 位移超阈值即转为拖动：按压态立刻收掉，免得拖着列表还缩着 */
+    if (!moved) UI.press.end();
+    moved = true;
+  }
   if (!moved) return;
   const top = stack[stack.length - 1];
   if (top && top.onDrag) {
@@ -241,6 +262,7 @@ wx.onTouchMove(function (e) {
 });
 
 wx.onTouchEnd(function () {
+  UI.press.end();
   if (moved) return;
   const top = stack[stack.length - 1];
   if (top && top.onTap) top.onTap(sx, sy, app);
@@ -248,6 +270,7 @@ wx.onTouchEnd(function () {
 });
 
 wx.onTouchCancel(function () {
+  UI.press.end();
   moved = true;
 });
 

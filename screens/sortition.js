@@ -64,10 +64,10 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     pill: LEVEL_NAMES[this.levelN - 1] + '境',
     btns: [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }]
   });
-  this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
   for (let i = 0; i < hd.btns.length; i++) {
     const b2 = hd.btns[i];
-    this.hits.push({ type: b2.type, x: b2.x, y: b2.y, w: b2.w, h: b2.h });
+    this.hits.push({ type: b2.type, x: b2.x, y: b2.y, w: b2.w, h: b2.h, pk: b2.pk });
   }
 
   /* ---- hero ---- */
@@ -102,7 +102,7 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   /* ---- 页脚：归返大厅 + 诗句 + 作者印 + 版本行 ---- */
   const BX = W * 0.5;
   P.homeBtn(ctx, BX, L.footTop + 23);
-  this.hits.push({ type: 'home', x: BX - 23, y: L.footTop, w: 46, h: 46 });
+  this.hits.push({ type: 'home', x: BX - 23, y: L.footTop, w: 46, h: 46, pk: 'homebtn' });
 
   /* 圆钮下 18px 起诗句，再往下由公共页脚接作者印与版本 */
   P.foot(ctx, W, L.foot.lineTop, {
@@ -115,11 +115,16 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
 Sortition.prototype._row = function (ctx, W, r) {
   const x = PADX, w = W - PADX * 2, y = r.y, h = r.h;
+  const key = 'side:' + r.s.id;
+  const gameId = this.gameId, levelN = this.levelN;   /* 闭包内 this 会丢 */
+
+  /* App 版 `.srow:active{transform:scale(.978)}` */
+  UI.press.around(ctx, key, x + w * 0.5, y + h * 0.5, 0.978, function () {
   P.cardRow(ctx, x, y, w, h, {});
 
   /* 棋子牌 42 */
   const bx = x + 20 + 21;
-  P.badge(ctx, bx, y + h * 0.5, 42, Games.badgeOf(this.gameId, r.s.id));
+  P.badge(ctx, bx, y + h * 0.5, 42, Games.badgeOf(gameId, r.s.id));
 
   /* 名字 + 说明 */
   const tx = x + 20 + 42 + 16;
@@ -133,7 +138,7 @@ Sortition.prototype._row = function (ctx, W, r) {
   const dw = UI.drawSpacedText(ctx, r.s.desc, tx, sy, 0.6, 'left');
 
   /* 战绩：金色，前置细分隔线 */
-  const rec = Store.label(this.gameId, r.s.id, this.levelN);
+  const rec = Store.label(gameId, r.s.id, levelN);
   if (rec) {
     ctx.font = T.sans(11.5, 400);
     const rw = UI.measureSpaced(ctx, rec, 0.3);
@@ -145,8 +150,14 @@ Sortition.prototype._row = function (ctx, W, r) {
   }
 
   P.chevron(ctx, x + w - 20 - 16, y + h * 0.5 - 8, T.ink2);
+  });
 
-  this.hits.push({ type: 'side', x: x, y: y, w: w, h: h, side: r.s.id });
+  this.hits.push({ type: 'side', x: x, y: y, w: w, h: h, side: r.s.id, pk: key });
+};
+
+Sortition.prototype.pressAt = function (x, y) {
+  if (this.confirm.on()) return null;      /* 浮层压着时不让底层块起反应 */
+  return UI.press.pick(this.hits, x, y, this.scroll || 0);
 };
 
 Sortition.prototype.onTap = function (x, y) {

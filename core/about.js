@@ -182,9 +182,14 @@ About.prototype._drawInfo = function (ctx, W, H, cw, cx) {
   ctx.font = T.serif(13.5, 400);
   ctx.fillStyle = T.accent;
   const verTxt = 'v' + P.APP_VER;
+  /* App 版 `.aver:active{opacity:.62}`：按下压到六成二，恢复即弹回 */
+  const verA = UI.press.amt('aver');
+  ctx.save();
+  if (verA > 0) ctx.globalAlpha *= (1 - 0.38 * verA);
   UI.drawSpacedText(ctx, verTxt, midX, P.baseline(y, 13.5), 0.8, 'center');
+  ctx.restore();
   const vw = UI.measureSpaced(ctx, verTxt, 0.8);
-  this.hits.push({ type: 'ver', x: midX - vw * 0.5, y: y, w: vw, h: L_VER });
+  this.hits.push({ type: 'ver', x: midX - vw * 0.5, y: y, w: vw, h: L_VER, pk: 'aver' });
   y += L_VER + FLOW_GAP;
 
   ctx.font = T.sans(11.5, 400);
@@ -235,8 +240,15 @@ About.prototype._drawLog = function (ctx, W, H, cw, cx) {
   const midX = W * 0.5;
   let y = cy + PAD_TOP;
 
-  /* 左上返回：32×32 圆角 10 */
+  /* 左上返回：32×32 圆角 10；App 版 `.aback:active{background:var(--paper)}` */
   const ab = { x: cx + 12, y: cy + 12, w: 32, h: 32 };
+  const abA = UI.press.amt('aback');
+  if (abA > 0) {
+    ctx.save();
+    ctx.globalAlpha *= abA;
+    UI.fillRoundRect(ctx, ab.x, ab.y, ab.w, ab.h, 10, T.paper);
+    ctx.restore();
+  }
   ctx.save();
   ctx.strokeStyle = T.ink2;
   ctx.lineWidth = 1.7;
@@ -248,7 +260,7 @@ About.prototype._drawLog = function (ctx, W, H, cw, cx) {
   ctx.lineTo(ab.x + 19, ab.y + 21.5);
   ctx.stroke();
   ctx.restore();
-  this.hits.push({ type: 'logback', x: ab.x, y: ab.y, w: ab.w, h: ab.h });
+  this.hits.push({ type: 'logback', x: ab.x, y: ab.y, w: ab.w, h: ab.h, pk: 'aback' });
 
   /* 标题 17/700 字距 5 */
   ctx.textAlign = 'center';
@@ -355,6 +367,18 @@ About.prototype._drawLog = function (ctx, W, H, cw, cx) {
 };
 
 /* ---------- 交互 ---------- */
+/* 按下命中：沿革页的列表会滚动，带 scroll 标记的项要补上 sc 位移 */
+About.prototype.pressAt = function (x, y) {
+  for (let i = 0; i < this.hits.length; i++) {
+    const h = this.hits[i];
+    if (!h.pk) continue;
+    const py = h.scroll ? y + this.sc : y;
+    if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
+    return { pk: h.pk };
+  }
+  return null;
+};
+
 /* 返回 'close' 表示关闭浮层；其余自行处理并返回 true */
 About.prototype.onTap = function (x, y) {
   for (let i = 0; i < this.hits.length; i++) {

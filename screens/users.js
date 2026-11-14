@@ -103,10 +103,10 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   const headBtns = [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }];
   if (Store.list().length) headBtns.push({ type: 'manage', on: this.managing });
   const hd = P.head(ctx, W, safeTop || 0, { title: meta.name, en: meta.en, btns: headBtns });
-  this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h });
+  this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
   for (let i = 0; i < hd.btns.length; i++) {
     const b2 = hd.btns[i];
-    this.hits.push({ type: b2.type, fixed: true, x: b2.x, y: b2.y, w: b2.w, h: b2.h });
+    this.hits.push({ type: b2.type, fixed: true, x: b2.x, y: b2.y, w: b2.w, h: b2.h, pk: b2.pk });
   }
 
   ctx.save();
@@ -417,6 +417,12 @@ Users.prototype._drawForm = function (ctx, W, H) {
 };
 
 /* ---------- 交互 ---------- */
+/* 按下命中：浮层（立名 / 二次确认）打开时底层不响应，与 onTap 同序 */
+Users.prototype.pressAt = function (x, y) {
+  if (this.form || this.confirm.on()) return null;
+  return UI.press.pick(this.hits, x, y, this.scroll || 0);
+};
+
 Users.prototype.onTap = function (x, y) {
   /* 二次确认压在最上层，先吃掉点击 */
   if (this.confirm.on()) {

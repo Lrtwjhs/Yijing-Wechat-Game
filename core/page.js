@@ -108,12 +108,21 @@ function head(ctx, W, safeTop, opt) {
   const h = 38;
   const cy = padTop + h * 0.5;
 
+  /* 返回钮：App 版 `.gback:active{background:var(--line)}` —— 只垫底色、不缩放 */
+  const bkA = UI.press.amt('back');
+  if (bkA > 0) {
+    ctx.save();
+    ctx.globalAlpha *= bkA;
+    UI.fillRoundRect(ctx, 14, padTop, h, h, 12, T.line);
+    ctx.restore();
+  }
+
   /* 返回箭头：20×20，笔画 1.9
      App 版 path 为 M12.5 4 L6.5 10 l6 6 —— 尖端在左、开口朝右，
-     即「<」而非「>」 */
+     即「<」而非「>」；玄墨主题下降为 ink2（深底上近白会压过棋名） */
   const bx = 14 + h * 0.5;
   ctx.save();
-  ctx.strokeStyle = T.ink;
+  ctx.strokeStyle = T.id === 'moyu' ? T.ink2 : T.ink;
   ctx.lineWidth = 1.9;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -155,8 +164,16 @@ function head(ctx, W, safeTop, opt) {
   const btns = [];
   for (let i = list.length - 1; i >= 0; i--) {
     const cx = W - 14 - h * 0.5 - (list.length - 1 - i) * 42;
+    /* 图标钮：App 版 `.sndbtn:active{background:var(--line)}`，同样只垫底色 */
+    const bA = UI.press.amt(list[i].type);
+    if (bA > 0) {
+      ctx.save();
+      ctx.globalAlpha *= bA;
+      UI.fillRoundRect(ctx, cx - h * 0.5, padTop, h, h, 12, T.line);
+      ctx.restore();
+    }
     iconBtn(ctx, cx, cy, list[i].type, list[i]);
-    btns.push({ type: list[i].type, x: cx - h * 0.5, y: padTop, w: h, h: h });
+    btns.push({ type: list[i].type, x: cx - h * 0.5, y: padTop, w: h, h: h, pk: list[i].type });
   }
 
   return {
@@ -228,25 +245,47 @@ function chevron(ctx, x, y, color) {
   ctx.restore();
 }
 
-/* 归返大厅圆钮 46×46 */
-function homeBtn(ctx, cx, cy) {
-  ctx.save();
-  ctx.shadowColor = T.shadow || 'rgba(70,58,35,.06)';
-  ctx.shadowBlur = T.shadowBlur || 14;
-  ctx.shadowOffsetY = T.shadowY || 2;
-  UI.fillRoundRect(ctx, cx - 23, cy - 23, 46, 46, 23, T.card);
-  ctx.restore();
-  UI.strokeRoundRect(ctx, cx - 23, cy - 23, 46, 46, 23, T.line, 1);
+/* 归返大厅圆钮 46×46
+   App 版 `.homebtn:active{transform:scale(.93);background:var(--paper);color:var(--ink)}`
+   —— 既缩到 .93，底色也从卡白收到纸色、图标由 ink2 提亮到 ink。 */
+const HOME_MIN = 0.93;
 
-  /* 房子：24 坐标系 path，缩到 20 */
-  ctx.save();
-  ctx.translate(cx - 10, cy - 10);
-  ctx.scale(20 / 24, 20 / 24);
-  ctx.strokeStyle = T.ink2;
-  ctx.lineWidth = 1.65;
-  ctx.lineJoin = 'round';
-  S.strokePath(ctx, 'M3.6 10.7 12 3.8l8.4 6.9V20a1 1 0 0 1-1 1h-4.7v-5.7H9.3V21H4.6a1 1 0 0 1-1-1v-9.3Z');
-  ctx.restore();
+function homeBtn(ctx, cx, cy) {
+  const amt = UI.press.amt('homebtn');
+  UI.press.around(ctx, 'homebtn', cx, cy, HOME_MIN, function () {
+    ctx.save();
+    ctx.shadowColor = T.shadow || 'rgba(70,58,35,.06)';
+    ctx.shadowBlur = T.shadowBlur || 14;
+    ctx.shadowOffsetY = T.shadowY || 2;
+    UI.fillRoundRect(ctx, cx - 23, cy - 23, 46, 46, 23, T.card);
+    ctx.restore();
+
+    /* 按下叠一层纸色（CSS 是 0.12s 过渡，这里按强度渐显） */
+    if (amt > 0) {
+      ctx.save();
+      ctx.globalAlpha *= amt;
+      UI.fillRoundRect(ctx, cx - 23, cy - 23, 46, 46, 23, T.paper);
+      ctx.restore();
+    }
+
+    UI.strokeRoundRect(ctx, cx - 23, cy - 23, 46, 46, 23, T.line, 1);
+
+    /* 房子：24 坐标系 path，缩到 20 */
+    ctx.save();
+    ctx.translate(cx - 10, cy - 10);
+    ctx.scale(20 / 24, 20 / 24);
+    ctx.strokeStyle = T.ink2;
+    ctx.lineWidth = 1.65;
+    ctx.lineJoin = 'round';
+    S.strokePath(ctx, 'M3.6 10.7 12 3.8l8.4 6.9V20a1 1 0 0 1-1 1h-4.7v-5.7H9.3V21H4.6a1 1 0 0 1-1-1v-9.3Z');
+    /* 按下再描一遍 ink，同位置重描只提色不变粗 */
+    if (amt > 0) {
+      ctx.globalAlpha *= amt;
+      ctx.strokeStyle = T.ink;
+      S.strokePath(ctx, 'M3.6 10.7 12 3.8l8.4 6.9V20a1 1 0 0 1-1 1h-4.7v-5.7H9.3V21H4.6a1 1 0 0 1-1-1v-9.3Z');
+    }
+    ctx.restore();
+  });
 }
 
 /* ---------- 棋子牌 ----------
