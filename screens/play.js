@@ -1122,7 +1122,7 @@ Play.prototype.onTap = function (x, y) {
       if (h.type === 'persona') { this.togglePersona(); return true; }
     if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
       if (h.type === 'offer') { this.openMore(); return true; }
-      if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
+      if (h.type === 'theme') { this.applyTheme(h.id); return true; }
     }
     return true;
   }
@@ -1136,7 +1136,7 @@ Play.prototype.onTap = function (x, y) {
       if (h.type === 'persona') { this.togglePersona(); return true; }
       if (h.type === 'snd') { Sound.toggle(); this.app.invalidate(); return true; }
       if (h.type === 'offer') { this.openMore(); return true; }
-      if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
+      if (h.type === 'theme') { this.applyTheme(h.id); return true; }
       if (h.type === 'home') { this.askLeave(true); return true; }
     }
     return true;
@@ -1163,7 +1163,7 @@ Play.prototype.onTap = function (x, y) {
       this.app.invalidate();
       return true;
     }
-    if (h.type === 'theme') { T.set(h.id); this.app.invalidate(); return true; }
+    if (h.type === 'theme') { this.applyTheme(h.id); return true; }
     if (h.type === 'home') { this.askLeave(true); return true; }
   }
 
@@ -1508,6 +1508,14 @@ Play.prototype.startTicker = function () {
 };
 
 /* 页面里的真人化开关：与三页页头同文案；打开后稍待一拍招呼一声 */
+/* 换肤：与 App 版 applyTheme 同口径 —— 换完报一句 note，1.3 秒收；
+   对局中也换，棋种按新色值重绘盘面由下次 invalidate 自然完成 */
+Play.prototype.applyTheme = function (id) {
+  if (!T.set(id)) return;
+  this.app.toast(T.note, 1300);
+  this.app.invalidate();
+};
+
 Play.prototype.togglePersona = function () {
   const on = P.togglePersona(this.app);
   if (!on) { this.say = null; return; }

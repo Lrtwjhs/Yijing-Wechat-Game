@@ -129,6 +129,13 @@ function wrapToast(text, maxW) {
   return out.length ? out : [''];
 }
 
+/* 提示条的纵向位置：照抄 App 版 #whisper 的
+   `position:fixed; left:50%; bottom:calc(113.5px + env(safe-area-inset-bottom))`
+   —— 固定底距，不随页面内容浮动；113.5 让药丸底边落在页脚诗句上方。 */
+function toastY(h) {
+  return win.H - (TOAST_GAP + win.safeBottom) - h;
+}
+
 function drawToast() {
   if (!toastText) return;
   const W = win.W;
@@ -147,9 +154,8 @@ function drawToast() {
   const w = Math.min(W * 0.8, tw + TOAST_PAD_X * 2);
   const h = lines.length * lineH + TOAST_PAD_Y * 2;
   const x = (W - w) * 0.5;
-  const bottom = H - (TOAST_GAP + win.safeBottom);
   const fly = toastT < TOAST_FADE ? (1 - toastT / TOAST_FADE) * 8 : 0;
-  const y = bottom - h + fly;
+  const y = toastY(h) + fly;
 
   let a = 1;
   if (toastT < TOAST_FADE) a = toastT / TOAST_FADE;

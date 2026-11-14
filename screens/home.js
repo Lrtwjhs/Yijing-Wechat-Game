@@ -348,7 +348,7 @@ Home.prototype.onTap = function (x, y, app) {
 
     if (h.type === 'theme') {
       if (T.set(h.id)) {
-        app.toast(T.name + ' · ' + T.note.split(' · ')[1]);
+        app.toast(T.note, 1300);   /* App 版 applyTheme：note(th.note, 1300) */
         app.invalidate();
       }
       return true;
