@@ -10,6 +10,7 @@ const Users = require('./screens/users.js');
 const Levels = require('./screens/levels.js');
 const Sortition = require('./screens/sortition.js');
 const Play = require('./screens/play.js');
+const Share = require('./core/share.js');
 
 /* ---------- 画布与屏幕参数 ---------- */
 const canvas = wx.createCanvas();
@@ -291,6 +292,9 @@ wx.onHide(function () {
 wx.onWindowResize(function () {
   resizeCanvas();
 });
+
+/* 转发：注册后右上角菜单才会出现「转发」（文案在 core/share.js 一处） */
+Share.register();
 
 /* ---------- 启动 ---------- */
 /* 标题字体先加载：小游戏 wx.loadFont 同步返回 family 名，失败则回落系统宋体 */
