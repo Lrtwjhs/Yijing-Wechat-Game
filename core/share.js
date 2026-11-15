@@ -5,7 +5,7 @@
    标题只留一处常量，换文案改这一行；不带 query —— 冷启动一律回首页，
    避免从别人分享进来直接掉进某个残局。 */
 
-const TITLE = '弈境 · 方寸之间，自有天地';
+const TITLE = '弈境 · 落子无声，心自安处';
 
 function register() {
   if (!wx.onShareAppMessage) return;
