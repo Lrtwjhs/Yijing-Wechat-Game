@@ -187,7 +187,7 @@
 | `AudioContext` | 改 `wx.createWebAudioContext()`，算法原样 |
 | `navigator.vibrate` | 改 `wx.vibrateShort` |
 | WebView 物理返回 / hash 路由 | 自管屏幕栈，界面按钮逐层返回 |
-| （反向）社交转发 | App 版安卓包内无转发入口；小游戏侧注册 `wx.onShareAppMessage`，标题「弈境 · 落子无声，心自安处」，不带 query，不指定 imageUrl（微信取画面截图） |
+| （反向）社交转发 | App 版安卓包内无转发入口；小游戏侧注册 `wx.onShareAppMessage`，标题「弈境 · 闲敲棋子落灯花」（赵师秀《约客》），不带 query，不指定 imageUrl（微信取画面截图） |
 
 ## 十五、仍未对齐的点（如实记录）
 
