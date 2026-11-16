@@ -735,12 +735,208 @@
     return mv;
   }
 
+  /* ================= 三档以上：分层搜索 =================
+     与 App 版 aiSearchAsync 同构，一处不改：先 VCF 定杀，再看 VCT（仅部分档），
+     然后逐层加深，每片算到 SLICE_MS 就让出主线程，超时取上一层的最好着。
+     观游/大乘另有「送杀核验」——自己算得再深，也不如先确认这手会不会被对手冲死。
+
+     与 App 的差异只在接口：App 里 destroyed / over 是闭包变量，这里由壳层传 alive 回调判断。
+
+     aiDeep(lv, b, seq, onDone, alive)
+       lv      3~5 档
+       b       盘面副本
+       seq     手顺 [[x,y], …]，查开局库用；无谱可查时传 null
+       onDone  收 {x,y} 或 null
+       alive   返回 false 表示此局已废（重开 / 悔棋 / 终局），搜索就地放弃 */
+  function aiDeep(lv, b, seq, onDone, alive) {
+    var dead = function () { return alive ? !alive() : false; };
+
+    /* 开局前几手：按本局手气做近似等价变着，免于千局一路 */
+    var nOpen = stonesOn(b);
+    if (nOpen === 0) { onDone(openFirst(b)); return; }
+    if (nOpen <= OPEN_PLIES && lv >= 3) {
+      var oc = genCandidates(b, AI_C, 12), alt = null, oi;
+      for (oi = 0; oi < oc.length; oi++) {
+        if (oc[oi].atk >= FIVE || oc[oi].def >= FIVE) { alt = oc[oi]; break; }
+      }
+      if (!alt && openingQuiet(oc)) {
+        alt = bookNext(b, seq);                       /* 先查开局库 */
+        if (!alt) {
+          alt = openVariant(oc, function (c) { return c.atk + c.def * 0.8; }, variantRatio(lv), styleW(lv));
+        }
+      }
+      if (alt) { onDone(alt); return; }
+    }
+    if (lv <= 2) {
+      var m = null;
+      try { m = aiMove(lv, b, false, seq); } catch (e) { m = null; }
+      if (!m) { try { m = aiL2(b); } catch (e2) { m = null; } }
+      onDone(m);
+      return;
+    }
+
+    /* 三档各有独立的预算、深度上限、候选宽度与威胁搜索预算。
+       实测（12 局相邻对弈，无禁手、黑白各执先六局）：
+         求索 vs 登临 2:7（成型）；登临 vs 观游 7:5 —— 观游反而略弱。
+         元凶是 VCT：vctSearch 会把普通活三误报成必胜，AI 整局只顾自己冲三、
+         不看防守（大乘带 VCT 时 2:10 惨败）。故观游同步去掉 VCT，
+         只留更深的 VCF（d12）；大乘保留 d16 VCF + 送杀核验。
+         「观游 vs 大乘」此前 4:8 未能复现（第二遍 6:6），两档需重新拉开距离。 */
+    var CFG = {
+      3: { total: 1400, maxD: 6, startD: 4, node: 120000,
+           plan: { 4: 14, 6: 10 },
+           vcf: { d: 5, ms: 100, cap: 600, w: 6 }, vct: null },
+      4: { total: 2400, maxD: 8, startD: 4, node: 200000,
+           plan: { 4: 16, 6: 14, 8: 10 },
+           vcf: { d: 12, ms: 300, cap: 3000, w: 14 }, vct: null },
+      5: { total: 6000, maxD: 10, startD: 4, node: 420000,
+           plan: { 4: 16, 6: 14, 8: 10, 10: 8 },
+           vcf: { d: 16, ms: 360, cap: 4000, w: 16 }, vct: null,
+           guard: { d: 10, ms: 500, ms2: 60, cap: 900, w: 8, top: 10 } }
+    }[lv];
+    if (!CFG) CFG = { total: 1400, maxD: 6, startD: 4, node: 120000,
+      plan: { 4: 14, 6: 10 }, vcf: { d: 5, ms: 100, cap: 600, w: 6 }, vct: null };
+
+    /* 先找连续冲四的强制胜（VCF），几十毫秒就能定杀；登临起都要算 */
+    var vcf = null;
+    try {
+      vcf = vcfSearch(b, AI_C, CFG.vcf.d, Date.now() + CFG.vcf.ms,
+        { n: 0, cap: CFG.vcf.cap, width: CFG.vcf.w });
+    } catch (e) { vcf = null; }
+    if (vcf) { onDone(vcf); return; }
+    /* 观游/大乘再找活三连续威胁（VCT）——这是它们相对登临的质变能力 */
+    if (CFG.vct) {
+      var vct = null;
+      try {
+        vct = vctSearch(b, AI_C, CFG.vct.d, Date.now() + CFG.vct.ms,
+          { n: 0, cap: CFG.vct.cap, width: CFG.vct.w });
+      } catch (e) { vct = null; }
+      if (vct) { onDone(vct); return; }
+    }
+
+    var pre = genCandidates(b, AI_C, 15);
+    var i;
+    for (i = 0; i < pre.length; i++) if (pre[i].atk >= FIVE) { onDone(pre[i]); return; }
+    for (i = 0; i < pre.length; i++) if (pre[i].def >= FIVE) { onDone(pre[i]); return; }
+    for (i = 0; i < pre.length; i++) if (pre[i].atk >= LV4) { onDone(pre[i]); return; }
+    for (i = 0; i < pre.length; i++) if (pre[i].atk >= 2 * LV3) { onDone(pre[i]); return; }
+    /* 大乘专属「送杀核验」：若某着法之后对手存在连续冲四的必胜（VCF），
+       这一手就是把胜利拱手让人。实测大乘执后手时最常输在这种地方 ——
+       自己算得再深，也不如先确认「这手之后会不会被对手一路冲四冲死」。
+       故对前 top 个候选各做一次对手 VCF 核验，命中的记重罚（2e6，
+       高于活四 1e6、低于连五 1e7），让搜索在还有别的着法时不踩这条线。 */
+    var unsafe = null;
+    if (CFG.guard) {
+      initZob();              /* doMove/undoMove 会动 Zobrist 表，须先建表 */
+      unsafe = {};
+      var gd = CFG.guard, gdl = Date.now() + gd.ms;
+      for (i = 0; i < pre.length && i < gd.top && Date.now() < gdl; i++) {
+        var gc = pre[i];
+        if (gc.atk >= FIVE) break;            /* 自己就成五，不必核验 */
+        doMove(b, gc, AI_C);
+        var lose = null;
+        try {
+          lose = vcfSearch(b, ME_C, gd.d, Math.min(gdl, Date.now() + gd.ms2),
+            { n: 0, cap: gd.cap, width: gd.w });
+        } catch (e3) { lose = null; }
+        undoMove(b, gc, AI_C);
+        if (lose) unsafe[idx(gc.x, gc.y)] = 1;
+      }
+    }
+    initZob();
+    /* 层内分片：旧写法同步算完一整层（单片冻结 500~650ms），
+       现改为每片算到 SLICE_MS 就主动让出主线程，一层跨多片算完，深度不变。 */
+    var SLICE_MS = 60;
+    var deadline = Date.now() + CFG.total;
+    var nodeCount = [0], tt = new Map(), lastGood = null;
+    var plan = CFG.plan;
+    var maxD = CFG.maxD, depth = CFG.startD;
+
+    var rootBd = b.slice();      /* 原局面：超时/异常后靠它把工作盘洗净 */
+    var work = b.slice();        /* 跨片复用的工作盘 */
+    function cleanWork() { for (var q = 0; q < work.length; q++) work[q] = rootBd[q]; hashInit(work); }
+    var cands = null, ci = 0, alpha = -Infinity, bestC = null, bestV = -Infinity, foundWin = false;
+    /* 早停：着法两遍不变且分值无本质变化即收手。门槛按档抬（大乘 8 层、其余 6 层），
+       免得顶档在平稳局面里与观游停在同一深度。 */
+    var prevC = null, prevV = -Infinity, stopD = (lv >= 5 ? 8 : 6);
+
+    /* 开一层：生成本层候选（与原 searchRoot 同口径） */
+    function openLayer() {
+      cleanWork();
+      cands = genCandidates(work, AI_C, plan[depth] || 8);
+      ci = 0; alpha = -Infinity; bestC = null; bestV = -Infinity; foundWin = false;
+      return cands.length > 0;
+    }
+    /* 跑一片：返回 true 表示本层候选全部算完 */
+    function runSlice(st, sliceDl, nodeCount) {
+      var sliceEnd = Date.now() + SLICE_MS;
+      while (ci < cands.length) {
+        var c = cands[ci], v;
+        if (c.atk >= FIVE) { bestC = c; foundWin = true; return true; }   /* 有杀即走 */
+        doMove(work, c, AI_C);
+        try { v = -ab(work, ME_C, depth - 1, -Infinity, -alpha, 1, st, sliceDl, nodeCount); }
+        catch (e) { cleanWork(); throw e; }   /* TLE 会带"半成品局面"往上抛，须整盘洗净 */
+        undoMove(work, c, AI_C);
+        if (unsafe && unsafe[idx(c.x, c.y)]) v -= 2000000;   /* 送杀：重的像活四，轻的像连五 */
+        if (v > bestV) { bestV = v; bestC = c; }
+        if (v > alpha) alpha = v;
+        ci++;
+        if (Date.now() > sliceEnd) return false;
+      }
+      return true;
+    }
+    function finish() {
+      onDone(lastGood || bestC || pre[0] || null);
+    }
+
+    function step() {
+      if (dead()) return;
+      try {
+        for (;;) {
+          if (!cands && !openLayer()) { finish(); return; }
+          var st = {
+            tt: tt, killers: {}, timedOut: false,
+            nodeLimit: nodeCount[0] + CFG.node
+          };
+          var sliceDl = Math.min(deadline, Date.now() + SLICE_MS);
+          var passDone;
+          try {
+            passDone = runSlice(st, sliceDl, nodeCount);
+          } catch (e) {
+            if (!(e && e.TIMEUP)) throw e;   /* 真异常交给外层兜底 */
+            passDone = false;                /* 超时按"本片到期"处理，下一片接着算 */
+          }
+          if (foundWin) { onDone(bestC); return; }              /* 找到连五，不必再深算 */
+          if (!passDone) {
+            if (Date.now() > deadline - 30) { finish(); return; }
+            return void setTimeout(step, 0);
+          }
+          /* 本层算完：同一着法连坐两遍、分值没有本质变化（未到活四），即认定已定案 */
+          if (bestC) {
+            if (prevC && prevC.x === bestC.x && prevC.y === bestC.y && depth >= stopD &&
+              Math.abs(bestV) < LV4 && Math.abs(bestV - prevV) <= LV3) { onDone(bestC); return; }
+            prevC = bestC; prevV = bestV;
+            lastGood = bestC;
+          }
+          if (Date.now() > deadline - 30 || depth >= maxD) { finish(); return; }
+          depth += 2;   /* 只走偶数层：奇数层停在「自己走完」，评估会高估进攻 */
+          cands = null;                                     /* 下一层重建候选 */
+          return void setTimeout(step, 0);
+        }
+      } catch (e) {
+        finish();   /* 兜底：任何真异常都不许让界面永久停在"AI 思考中" */
+      }
+    }
+    step();
+  }
+
   /* ================= UI ================= */
 
 
   module.exports = {
     N: N, EMPTY: EMPTY, BLACK: BLACK, WHITE: WHITE,
     aiMove: aiMove, aiL1: aiL1, aiL2: aiL2, aiL3: aiL3,
+    aiDeep: aiDeep, bookSeq: bookSeq,
     evalBoard: evalBoard, evalPoint: evalPoint, fivePoints: fivePoints,
     genCandidates: genCandidates, inB: inB, idx: idx, other: other,
     stonesOn: stonesOn, openFirst: openFirst,

@@ -21,10 +21,12 @@ function create(o) {
   const ctx = o.ctx || {};
   const invalidate = o.invalidate || function () {};
 
-  /* 五子棋引擎目前只有三档（入微/求索/登临），高档后续补 */
-  const maxLevel = 3;
-  let level = Math.min(maxLevel, Rank.rankOf(ctx.level));
+  /* 五档齐全：1~2 档走静态启发（同步、几十毫秒），3~5 档走 core 的分层搜索
+     （VCF/VCT + 逐层加深 + 分片让出主线程），与 App 版同口径 */
+  const maxLevel = 5;
+  let level = Rank.rankOf(ctx.level);
   if (level < 1) level = 1;
+  if (level > maxLevel) level = maxLevel;
 
   const me = (ctx.side === 'white') ? WHITE : BLACK;
   const ai = 3 - me;
@@ -188,6 +190,49 @@ function create(o) {
     }
   }
 
+  /* 手顺转 [[x,y], …]：core 的开局库按坐标查谱，格号数组它认不出 */
+  function seqPath() {
+    const out = [];
+    for (let i = 0; i < seq.length; i++) out.push([seq[i] % N, (seq[i] / N) | 0]);
+    return out;
+  }
+
+  /* 落子并判局：同步档与分层搜索共用。gen 为发起搜索时的手数，
+     期间被悔棋 / 重开 / 终局打断则整手作废 */
+  function applyAi(m, gen) {
+    if (ended || moves !== gen) {
+      thinking = false;
+      if (ctx.thinking) ctx.thinking(false);
+      return;
+    }
+    thinking = false;
+    if (ctx.thinking) ctx.thinking(false);
+    if (ended) return;
+    if (!m) { say('AI 无着可落'); return; }
+    let x = m.x;
+    let y = m.y;
+    if (board[y * N + x] !== EMPTY) {
+      const k = board.indexOf(EMPTY);
+      if (k < 0) { finish('和棋 · 势均力敌', '棋盘已满', 'draw'); return; }
+      x = k % N;
+      y = (k / N) | 0;
+    }
+    /* 悔棋快照要在落子前拍：bd 为落子前盘面，last 为上一手 */
+    const before = board.slice();
+    const prevLast = lastMove ? { x: lastMove.x, y: lastMove.y, color: lastMove.color } : null;
+    place(x, y, ai, true);
+    history.push({ bd: before, last: prevLast, by: ai });
+    if (ctx.tap) ctx.tap('place');
+    if (ctx.vibrate) ctx.vibrate(18);
+    if (isWin(x, y, ai)) {
+      finish('惜败 · 一子之差', '共 ' + (savedBase + history.length + 1) + ' 手 · AI 成五', 'lose');
+      return;
+    }
+    if (moves >= N * N) { finish('和棋 · 势均力敌', '棋盘已满', 'draw'); return; }
+    say('轮到你落子 · ' + myName);
+    if (ctx.save) ctx.save();
+  }
+
   function aiTurn() {
     if (ended) return;
     thinking = true;
@@ -200,38 +245,18 @@ function create(o) {
         if (ctx.thinking) ctx.thinking(false);
         return;
       }
-      let m = null;
-      try {
-        m = E.aiMove(level, board, false, seq.slice());
-      } catch (err) {
-        m = null;
-      }
-      thinking = false;
-      if (ctx.thinking) ctx.thinking(false);
-      if (ended) return;
-      if (!m) { say('AI 无着可落'); return; }
-      let x = m.x;
-      let y = m.y;
-      if (board[y * N + x] !== EMPTY) {
-        const k = board.indexOf(EMPTY);
-        if (k < 0) { finish('和棋 · 势均力敌', '棋盘已满', 'draw'); return; }
-        x = k % N;
-        y = (k / N) | 0;
-      }
-      /* 悔棋快照要在落子前拍：bd 为落子前盘面，last 为上一手 */
-      const before = board.slice();
-      const prevLast = lastMove ? { x: lastMove.x, y: lastMove.y, color: lastMove.color } : null;
-      place(x, y, ai, true);
-      history.push({ bd: before, last: prevLast, by: ai });
-      if (ctx.tap) ctx.tap('place');
-      if (ctx.vibrate) ctx.vibrate(18);
-      if (isWin(x, y, ai)) {
-        finish('惜败 · 一子之差', '共 ' + (savedBase + history.length + 1) + ' 手 · AI 成五', 'lose');
+      const path = seqPath();
+      /* 入微 / 求索：静态启发式，一次算完，不必分片 */
+      if (level <= 2) {
+        let m = null;
+        try { m = E.aiMove(level, board, false, path); } catch (err) { m = null; }
+        applyAi(m, gen);
         return;
       }
-      if (moves >= N * N) { finish('和棋 · 势均力敌', '棋盘已满', 'draw'); return; }
-      say('轮到你落子 · ' + myName);
-      if (ctx.save) ctx.save();
+      /* 登临起：core 里做分层搜索，每 60ms 让出一拍，思考点动画不冻住 */
+      E.aiDeep(level, board.slice(), path, function (mv) {
+        applyAi(mv, gen);
+      }, function () { return !ended && moves === gen; });
     }, Math.max(60, Rank.tempo(level) * 0.35));
   }
 
