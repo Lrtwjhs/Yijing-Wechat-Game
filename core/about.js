@@ -27,7 +27,13 @@ const L_VER = 13.5 * 1.4;
 const L_META = 11.5 * 1.4;
 const L_NAME = 12.5 * 1.4;
 const L_COPY = 11 * 1.4;
-const L_TITLE = 19 * 1.4;
+/* 题名字号即小印的等比基准：印宽 0.583×F、印高 0.917×F、印内字 0.333×F。
+   19px 时印仅 11.5×17.5、字 6.8，整页看不可辨，故提到 26px 让印能读。 */
+const NAME_SIZE = 26;
+const L_TITLE = NAME_SIZE * 1.4;
+/* 题名上下两道间隙随字号等比，19px 时为 13 / 9.5，避免字变大后反而贴紧 */
+const NAME_GAP_TOP = 13 * (NAME_SIZE / 19);
+const NAME_GAP_SUB = 9.5 * (NAME_SIZE / 19);
 const L_SUB = 11.5 * 1.4;
 const L_MOTTO = 12.5 * 1.4;
 
@@ -73,7 +79,7 @@ About.prototype.isOpen = function () { return true; };
 
 /* ---------- 高度 ---------- */
 About.prototype.infoH = function () {
-  return PAD_TOP + 46 + 13 + L_TITLE + 9.5 + L_SUB + 12 + 1 + 16 +
+  return PAD_TOP + 46 + NAME_GAP_TOP + L_TITLE + NAME_GAP_SUB + L_SUB + 12 + 1 + 16 +
     (L_VER + FLOW_GAP + L_META + FLOW_GAP + L_META + FLOW_GAP + L_NAME + FLOW_GAP + L_COPY) +
     16 + 1 + 14 + L_MOTTO + BTN_GAP + BTN_H + PAD_BOTTOM;
 };
@@ -145,46 +151,52 @@ About.prototype._drawInfo = function (ctx, W, H, cw, cx) {
   ctx.textAlign = 'center';
   ctx.fillText('弈', 0, 8.6);
   ctx.restore();
-  y += 46 + 13;
+  /* 朱印 → 题名的间距按字号等比：19px 时为 13，26px 得 17.8 */
+  y += 46 + NAME_GAP_TOP;
 
-  /* 题名「弈 境」：19px 京華，字距 6，补 0.3px 描边补墨量 */
+  /* 题名「弈 境」：京華体，字距按字号等比，描边 0.6×(F/36) 与首页同浓度 */
+  const F = NAME_SIZE;
   ctx.save();
-  ctx.font = T.title(19, 400);
+  ctx.font = T.title(F, 400);
   ctx.fillStyle = T.ink;
   ctx.strokeStyle = T.ink;
-  ctx.lineWidth = 0.3;
+  ctx.lineWidth = 0.6 * (F / 36);
   ctx.textAlign = 'left';
-  const gapJ = 6;
+  const gapJ = Math.round(F * 0.31);
   const wY = ctx.measureText('弈').width;
   const totalW = wY + gapJ + ctx.measureText('境').width;
   const nx = midX - totalW * 0.5;
-  const nameBase = P.baseline(y, 19);
+  const nameBase = P.baseline(y, F);
+  /* 「境」重心偏沉，按 19px 时的 0.38 等比上移 */
+  const liftJ = 0.38 * (F / 19);
   ctx.fillText('弈', nx, nameBase);
   ctx.strokeText('弈', nx, nameBase);
-  ctx.fillText('境', nx + wY + gapJ, nameBase - 0.38);
-  ctx.strokeText('境', nx + wY + gapJ, nameBase - 0.38);
+  ctx.fillText('境', nx + wY + gapJ, nameBase - liftJ);
+  ctx.strokeText('境', nx + wY + gapJ, nameBase - liftJ);
   ctx.restore();
 
-  /* 附名「棋游」：与首页同款小印，尺寸严格按题名字号等比推导，不凭感觉给。
-     首页基准：字号 36 → 印 21×33、字 12、字距 3.2、与题名间距 10；
-     关于页字号 19 → 印 11.5×17.5、字 6.8、字距 1.7、间距 5.5。
+  /* 附名「棋游」：与首页同款小印，尺寸全按题名字号等比推导，不凭感觉给。
+     基准取自首页（字号 36 → 印 21×33、字 12、字距 3.2、间距 10）：
+       印宽 0.583F、印高 0.917F、印内字 0.333F、字距 0.089F、间距 0.278F
      关键是「印高 = 题名字面高」：首页印高 33 正等于 36px 的字面高 33，
      顶底同时齐平；若印大于字面，印顶就会长出题名，读作挂上去的标签。
-     底缘按字面底：19px 汉字实际底缘比基线低约 1.85px（36px 时是 3.5）。 */
+     底缘按字面底：汉字实际底缘比基线低约 0.097em（36px 时是 3.5）。 */
+  const sealW = F * 0.583, sealH = F * 0.917;
   UI.nameStamp(ctx, {
-    x: midX + totalW * 0.5 + 5.5,
-    y: nameBase + 1.85 - 17.5,
-    w: 11.5, h: 17.5,
-    chars: '棋游', size: 6.8, gap: 1.7,
+    x: midX + totalW * 0.5 + F * 0.278,
+    y: nameBase + F * 0.097 - sealH,
+    w: sealW, h: sealH,
+    chars: '棋游', size: F * 0.333, gap: F * 0.089,
     font: T.title(6.8, 400), ink: T.ink
   });
   y += L_TITLE;
 
-  /* 副题 */
+  /* 副题：题名 → 副题的间隙同样等比（19px 时 9.5） */
+  const subGap = NAME_GAP_SUB;
   ctx.font = T.serif(11.5, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '纵横捭阖 · 一境遨游', midX, P.baseline(y + 9.5, 11.5), 2, 'center');
-  y += 9.5 + L_SUB;
+  UI.drawSpacedText(ctx, '纵横捭阖 · 一境遨游', midX, P.baseline(y + subGap, 11.5), 2, 'center');
+  y += subGap + L_SUB;
 
   /* 细线 34 */
   y += 12;

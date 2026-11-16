@@ -246,15 +246,16 @@ function nameStamp(ctx, o) {
   ctx.font = o.font;
   ctx.textAlign = 'center';
   /* 不用 'middle'：它按字体的 ascent/descent 定位，而汉字墨迹并不在字身框
-     正中，京華老宋尤其明显，任何固定补偿只在某一字号准。改用 alphabetic
-     基线，按墨迹自身高度几何居中——36px 实测字面高 33、底缘低于基线 3.5，
-     即墨迹上缘 0.819em、下缘 0.097em，中心在基线上方 0.361em。 */
+     正中，京華老宋尤其明显。也不能按字号等比推一个固定 em 比例——实测 12px
+     与 8.66px 两枚印的偏心方向相反（一个偏上、一个偏下），说明底缘偏移里
+     含有一个近似恒定的像素量（像素对齐所致），比例式在小字号会失准。
+     故用 12px 与 8.66px 两处"上下留白相等"反推的线性式：中心距基线 0.66F-3.42。 */
   ctx.textBaseline = 'alphabetic';
-  const INK_MID = 0.361;
   const totalH = size * chars.length + gap * (chars.length - 1);
   const padY = (h - totalH) * 0.5;
   const mx = o.x + w * 0.5;
-  let by = o.y + padY + size * 0.5 + INK_MID * size;
+  const rise = 0.66 * size - 3.42;
+  let by = o.y + padY + size * 0.5 + rise;
   for (let i = 0; i < chars.length; i++) {
     ctx.fillText(chars[i], mx, by);
     ctx.strokeText(chars[i], mx, by);
