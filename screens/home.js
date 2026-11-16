@@ -126,21 +126,47 @@ Home.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.save();
   ctx.translate(0, -this.scroll);
 
-  /* ---- 标题「弈境棋游」：App 用京華老宋体 + 0.6px 描边补墨量 ----
-     必须写全称：后台小程序名称为「弈境棋游」，「弈境」只是简称，
-     只写简称会被判「游戏名称与提审游戏不一致」而驳回备案。 */
+  /* ---- 标题「弈境」+ 附名「棋游」：App 用京華老宋体 + 0.6px 描边补墨量 ----
+     后台正式名是「弈境棋游」，「弈境」只是简称；此处主标题写简称、附名补「棋游」，
+     两行合读即为全称，仍需备案表与关于页同时填「弈境棋游」。 */
   ctx.font = T.title(36, 400);
   ctx.fillStyle = T.ink;
   ctx.strokeStyle = T.ink;
   ctx.lineWidth = T.STAKE;
-  const NAME = '弈境棋游';
-  let tx = padX;
-  for (let i = 0; i < NAME.length; i++) {
-    const ch = NAME.charAt(i);
-    /* 「境」重心偏沉，App 版上移 0.02em ≈ 0.72px；字宽按实测推进，不写死字号 */
-    this._titleChar(ctx, ch, tx, L.titleBase + (ch === '境' ? -0.72 : 0));
-    tx += ctx.measureText(ch).width + 8;
+  this._title(ctx, padX, L.titleBase);
+  /* 「境」重心偏沉，App 版上移 0.02em ≈ 0.72px；字宽按实测推进，不写死 36 */
+  const yAdv = ctx.measureText('弈').width;
+  this._titleChar(ctx, '境', padX + yAdv + 8, L.titleBase - 0.72);
+
+  /* 附名「棋游」：盖在主标题右下角的一枚竖排墨框小印，与「弈境」同行合读为全称。
+     不用朱红，避免与右上角「弈」朱印抢；竖排两字、细墨框，最接近真钤的藏书印。
+     对齐按「字面底」不按基线：宋体汉字有下沉，实际底缘比基线低约 3.5px，
+     故框底下探 3.5 才与「境」的视觉底边齐；框高 32 略小于字面 36，读作附印而非并列标题。 */
+  const wYi = ctx.measureText('弈').width;
+  const wJing = ctx.measureText('境').width;
+  const boxW = 20, boxH = 32;
+  const boxX = padX + wYi + 8 + wJing + 7;
+  const boxY = L.titleBase + 3.5 - boxH;
+  ctx.save();
+  ctx.strokeStyle = T.ink;
+  ctx.lineWidth = 1.2;
+  UI.roundRectPath(ctx, boxX, boxY, boxW, boxH, 1.5);
+  ctx.stroke();
+  /* 竖排逐字绘制：字 11，字距 3，上下留白 3.5，四边留白接近，印面才"满" */
+  ctx.fillStyle = T.ink;
+  ctx.strokeStyle = T.ink;
+  ctx.lineWidth = 0.22;                    /* 细笔画补墨，与 36px 主标题同浓度 */
+  ctx.font = T.title(11, 400);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const cx2 = boxX + boxW * 0.5;
+  let cy2 = boxY + 3.5 + 11 * 0.5;
+  for (const ch of ['棋', '游']) {
+    ctx.fillText(ch, cx2, cy2 + 0.5);      /* 宋体字面偏上，+0.5 才是视觉居中 */
+    ctx.strokeText(ch, cx2, cy2 + 0.5);
+    cy2 += 11 + 3;
   }
+  ctx.restore();
 
   /* ---- 副标题 ---- */
   ctx.font = T.serif(13.5, 400);
