@@ -1,0 +1,11 @@
+{
+  "name": "yijing-wechat-tests",
+  "private": true,
+  "description": "离屏渲染 + 无 GUI 校验（@napi-rs/canvas + mock wx）",
+  "scripts": {
+    "all": "node run-all.js"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^0.1.60"
+  }
+}
