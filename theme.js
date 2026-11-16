@@ -21,6 +21,14 @@ const TITLE_FILE = 'assets/yj-title.ttf';
 let titleFamily = '';
 let titleReady = false;
 
+/* 楷体：App 内嵌霞鹜文楷（13MB），此处改用子集（assets/yj-kai.ttf，738KB / 1749 字，
+   覆盖界面全部文案与常见姓名用字；生僻名会按 font 串回落到系统宋体，不会缺字）。
+   App 里楷体只用在人名上（账号名、访客名、首字块、状态行与信息条里的双方名、
+   关于页作者名、AI 字样），故 T.kai 只在这些位置替换 T.serif，正文与说明仍用 serif。 */
+const KAI_FILE = 'assets/yj-kai.ttf';
+let kaiFamily = '';
+let kaiReady = false;
+
 const TITLE = {
   STAKE: 0.6,          /* 标题描边：京華下补足墨量至旧宋体 Bold 档 */
   SEAL: 0.36           /* 印章描边 */
@@ -171,7 +179,13 @@ const api = {
     return (weight || 400) + ' ' + size + 'px ' + (titleReady ? '"' + titleFamily + '",' : '') + SERIF;
   },
   sans: function (size, weight) { return (weight || 400) + ' ' + size + 'px ' + SANS; },
+  /* 楷体：只给「人名」用（见文件头 KAI_FILE 注释）。名字是玩家自取的，
+     缺字时浏览器/小游戏按 font 串里的下一个字体回落，故末端仍挂 SERIF。 */
+  kai: function (size, weight) {
+    return (weight || 400) + ' ' + size + 'px ' + (kaiReady ? '"' + kaiFamily + '",' : '') + SERIF;
+  },
   hasTitleFont: function () { return titleReady; },
+  hasKaiFont: function () { return kaiReady; },
   /* 启动时调用：小游戏 wx.loadFont 同步返回可用的 family 名，失败返回空串 */
   loadTitleFont: function () {
     if (titleReady) return true;
@@ -180,6 +194,14 @@ const api = {
       if (name) { titleFamily = name; titleReady = true; }
     } catch (e) {}
     return titleReady;
+  },
+  loadKaiFont: function () {
+    if (kaiReady) return true;
+    try {
+      const name = wx.loadFont(KAI_FILE);
+      if (name) { kaiFamily = name; kaiReady = true; }
+    } catch (e) {}
+    return kaiReady;
   }
 };
 

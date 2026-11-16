@@ -331,7 +331,8 @@ Play.prototype.saveNow = function () {
       mv: this.engine.moves ? this.engine.moves() : 0,   /* 手数：空局不弹续弈 */
       o: { p: this.offerLeft, a: this.aiOfferLeft },   /* 双方礼数余量随局存档 */
       m: { m: this.mood.m, s: this.mood.s, still: this.mood.still, play: this.mood.play },
-      ts: Date.now()
+      t: this.startedAt,       /* 起手时刻：续弈后流水时长接着算（同 App 版存档的 t） */
+      ts: Date.now()           /* 落档时刻，与 t 语义不同，别混 */
     });
   } catch (e) {}
 };
@@ -360,6 +361,12 @@ Play.prototype.resume = function () {
     }
     const ok = this.engine.restore(st.e) !== false;
     this.pending = null;
+    /* 起手时刻：续弈接回上回落档时记的那一个，终局流水的 dur 才是整局用时。
+       旧档没有该字段，保持构造时的 now —— 与补此字段之前的行为一致。 */
+    if (st.t) {
+      const t0 = Number(st.t);
+      if (isFinite(t0) && t0 > 0 && t0 <= Date.now()) this.startedAt = t0;
+    }
     if (ok) {
       this.saveNow();     /* 续上后立刻落一次盘，宁可多写一次也不丢档 */
       /* 手数基线对齐到续上的这一手，免得「续弈后第一次悔棋」认不出来 */
@@ -532,11 +539,7 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   /* ---- 状态行 ---- */
   const tip = this.over ? (this.over.title || '') : (this.tip || '');
-  ctx.font = T.serif(13.5, 400);
-  ctx.fillStyle = T.ink2;
-  ctx.textAlign = 'center';
-  const tw = UI.measureSpaced ? UI.measureSpaced(ctx, tip, 1) : ctx.measureText(tip).width;
-  ctx.fillText(tip, W * 0.5, L.statusBase);
+  const tw = this._drawStatus(ctx, W, tip, L.statusBase);
 
   /* 思考中：文字右侧三颗 5px 点，逐颗上浮 */
   if (this.thinking) {
@@ -650,6 +653,96 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     if (this.askBox.menu) this.drawSheet(ctx, W, H);
     else this.drawAsk(ctx, W, H);
   }
+};
+
+/* 状态行：App 版把文案里的「你」换成 `—用户名—`（.uname，楷体朱红、左右各一根 10×1 短横），
+   把「AI」包成 `AI—`（.ainame，楷体竹青、只留右短横）；访客（YOU==='你'）两者都不包装。
+   Canvas 一次 fillText 画不了混排，故按名字切段逐段绘制，整行仍在中线居中。
+   返回整行宽度，供右侧三颗思考点定位。 */
+Play.prototype._statusSegs = function (tip) {
+  if (!this.you || this.you === '你') return null;      /* 访客：原样一行 */
+  const s = String(tip);
+  /* 文案有两种写法：引擎写「轮到你落子」（App 口径，渲染时把「你」换成人名），
+     本层构造时直接拼了名字（「轮到林砚秋落子」）。先找名字，找不到再找「你」。 */
+  let token = '';
+  if (s.indexOf(this.you) >= 0) token = this.you;
+  else if (s.indexOf('你') >= 0) token = '你';
+  const segs = [];
+  const parts = token ? s.split(token) : [s];
+  for (let i = 0; i < parts.length; i++) {
+    if (i) segs.push({ name: 'me' });
+    const sub = parts[i].split('AI');
+    for (let j = 0; j < sub.length; j++) {
+      if (j) segs.push({ name: 'ai' });
+      if (sub[j]) segs.push({ t: sub[j] });
+    }
+  }
+  return segs;
+};
+
+Play.prototype._drawStatus = function (ctx, W, tip, base) {
+  const segs = this._statusSegs(tip);
+  let painted = false;
+  for (let i = 0; segs && i < segs.length; i++) if (segs[i].name) painted = true;
+
+  if (!painted) {
+    ctx.font = T.serif(13.5, 400);
+    ctx.fillStyle = T.ink2;
+    ctx.textAlign = 'center';
+    ctx.fillText(tip, W * 0.5, base);
+    ctx.textAlign = 'left';
+    return UI.measureSpaced(ctx, tip, 1);
+  }
+
+  const DASH = 10, DM = 4, KS = 1.5;    /* 短横 10×1、留白 4、名字字距 1.5（同 App 的 letter-spacing） */
+  const NAME = 13.5;
+  const nameOf = function (s) { return s.name === 'me' ? this.you : 'AI'; };
+
+  /* 先量后画：普通段 serif 字距 1，名字段楷体字距 1.5，me 段另有左短横 */
+  const widths = [];
+  let total = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    let w;
+    if (s.name) {
+      ctx.font = T.kai(NAME, 400);
+      w = UI.measureSpaced(ctx, nameOf.call(this, s), KS) + DM + DASH + DM;
+      if (s.name === 'me') w += DM + DASH + DM;
+    } else {
+      ctx.font = T.serif(NAME, 400);
+      w = UI.measureSpaced(ctx, s.t, 1);
+    }
+    widths.push(w);
+    total += w;
+  }
+
+  let x = W * 0.5 - total * 0.5;
+  ctx.textAlign = 'left';
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (!s.name) {
+      ctx.font = T.serif(NAME, 400);
+      ctx.fillStyle = T.ink2;
+      UI.drawSpacedText(ctx, s.t, x, base, 1, 'left');
+      x += widths[i];
+      continue;
+    }
+    const me = (s.name === 'me');
+    const nm = nameOf.call(this, s);
+    ctx.font = T.kai(NAME, 400);
+    if (me) {
+      ctx.fillStyle = T.accentLine || 'rgba(176,58,46,.3)';
+      ctx.fillRect(x + DM, base - 5, DASH, 1);
+      x += DM + DASH + DM;
+    }
+    ctx.fillStyle = me ? T.accent : T.jade;
+    UI.drawSpacedText(ctx, nm, x, base, KS, 'left');
+    x += UI.measureSpaced(ctx, nm, KS) + DM;
+    ctx.fillStyle = me ? (T.accentLine || 'rgba(176,58,46,.3)') : T.ink2;
+    ctx.fillRect(x, base - 5, DASH, 1);
+    x += DASH + DM;
+  }
+  return total;
 };
 
 /* 主题圆点：五枚 14px，gap 11，居中于状态区上三分之一 */

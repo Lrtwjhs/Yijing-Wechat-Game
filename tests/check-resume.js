@@ -39,8 +39,11 @@ function ok(cond, name, extra) {
   a.aiOfferLeft.resign = 1;
   a.mood.m = 0.4;
   a.mood.play = 1;
+  a.startedAt = Date.now() - 300 * 1000;   /* 假装已经下了五分钟：验续弈接不接得住起手时刻 */
   a.saveNow();
   ok(mv1 > 0, '先落一手', '手数 ' + mv1);
+  const savedAt = store[a.saveKey()] && store[a.saveKey()].t;
+  ok(Math.abs(savedAt - a.startedAt) < 5, '落档带上起手时刻（t 字段）', String(savedAt));
 
   /* ---- 再进同局：应弹续弈 ---- */
   const c = new Play(app, 'gomoku', { side: 'black', levelN: 3 });
@@ -60,6 +63,8 @@ function ok(cond, name, extra) {
   ok(Math.abs(c.mood.m - 0.4) < 1e-6 && c.mood.play === 1, '对手心绪接回',
     'm=' + c.mood.m + ' play=' + c.mood.play);
   ok(!c.askBox, '续上后不留浮层');
+  ok(Math.abs(c.startedAt - a.startedAt) < 2000, '起手时刻接回（流水时长按整局算）',
+    Math.round((c.startedAt - a.startedAt) / 1000) + 's 偏差');
 
   /* ---- 选「新局」 ---- */
   const d = new Play(app, 'gomoku', { side: 'black', levelN: 3 });

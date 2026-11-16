@@ -161,7 +161,7 @@ Users.prototype._row = function (ctx, W, r) {
 
   if (r.kind === 'guest') {
     P.cardRow(ctx, x, y, w, h, { flat: true, flatBg: T.guestBg, leftBar: T.inkLine });
-    ctx.font = T.serif(23, 400);
+    ctx.font = T.kai(23, 400);   /* App 版 .lrow.uguest .ln 用 YJKai */
     ctx.fillStyle = T.ink2;
     UI.drawSpacedText(ctx, '无迹访客', x + 24, P.baseline(y + 19, 23), 2, 'left');
     ctx.font = T.sans(12, 400);
@@ -172,7 +172,7 @@ Users.prototype._row = function (ctx, W, r) {
       /* 访客头字：无填充，只描边圆角方 */
       const bx = x + w - 20 - 36;
       UI.strokeRoundRect(ctx, bx, y + (h - 36) * 0.5, 36, 36, 12, T.inkLine, 1);
-      ctx.font = T.serif(16, 700);
+      ctx.font = T.kai(16, 700);   /* 首字块同 App 版 .uava span */
       ctx.fillStyle = T.ink2;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -188,8 +188,8 @@ Users.prototype._row = function (ctx, W, r) {
     const cur = Store.active() === r.user.id;
     P.cardRow(ctx, x, y, w, h, { leftBar: T.accent });
 
-    /* 名字：霞鹜文楷在 App 里是楷体；小游戏无该字库，用系统 serif 代，字号与字距照旧 */
-    ctx.font = T.serif(23, 400);
+    /* 名字：App 版 .lrow.uacct .ln 用霞鹜文楷，此处走楷体子集；字号与字距照旧 */
+    ctx.font = T.kai(23, 400);
     ctx.fillStyle = T.accent;
     const nm = Store.short(r.user.name);
     const nw = UI.drawSpacedText(ctx, nm, x + 24, P.baseline(y + 19, 23), 2, 'left');
@@ -233,7 +233,7 @@ Users.prototype._row = function (ctx, W, r) {
       const bx = x + w - 20 - 36;
       UI.fillRoundRect(ctx, bx, y + (h - 36) * 0.5, 36, 36, 12, T.accentSoft);
       UI.strokeRoundRect(ctx, bx, y + (h - 36) * 0.5, 36, 36, 12, T.accentLine, 1);
-      ctx.font = T.serif(16, 700);
+      ctx.font = T.kai(16, 700);
       ctx.fillStyle = T.accent;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

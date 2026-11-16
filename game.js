@@ -297,8 +297,10 @@ wx.onWindowResize(function () {
 Share.register();
 
 /* ---------- 启动 ---------- */
-/* 标题字体先加载：小游戏 wx.loadFont 同步返回 family 名，失败则回落系统宋体 */
+/* 标题字体先加载：小游戏 wx.loadFont 同步返回 family 名，失败则回落系统宋体。
+   楷体同理（账号名、双方名等「人名」处用），两套都成功才算整套字体齐备。 */
 T.loadTitleFont();
+T.loadKaiFont();
 /* 旧版遗留的超 7 字账号启动即清（连同战绩与存档），与 App 版口径一致 */
 Store.pruneLong();
 resizeCanvas();

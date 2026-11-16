@@ -411,10 +411,10 @@ function levelDots(ctx, x, cy, n) {
   }
 }
 
-/* 用户落款：短横夹名 */
+/* 用户落款：短横夹名。App 版 .who .wname 用 YJKai，故走楷体 */
 function who(ctx, cx, y, name) {
   if (!name) return 0;
-  ctx.font = T.serif(14, 400);
+  ctx.font = T.kai(14, 400);
   const nw = Math.min(UI.measureSpaced(ctx, name, 4), 233);
   const lineW = 26, gap = 10;
   const total = lineW * 2 + gap * 2 + nw;

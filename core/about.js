@@ -9,8 +9,10 @@ const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const CHANGELOG = require('../core/changelog.js');
 
-/* 关于页信息：体积由发版时回填（App 版为 APP_SIZE 常量），版权年份取当前年 */
-const APP_SIZE = '16.1 MB';
+/* 关于页信息：体积是「本包」的体积，不是 App 的 APK 体积 —— 每次发版按
+   `node tools/dev.js build` 报的数为准回填（它同时也报主包占比）。
+   版权年份取当前年，跨年自动进位。 */
+const APP_SIZE = '2.75 MB';
 const COPY_YEAR = String(new Date().getFullYear());
 const COPY_HANDLE = 'Lrtwjhs';
 
@@ -200,7 +202,7 @@ About.prototype._drawInfo = function (ctx, W, H, cw, cx) {
   UI.drawSpacedText(ctx, (cur && cur.d) || '—', midX, P.baseline(y, 11.5), 1.2, 'center');
   y += L_META + FLOW_GAP;
 
-  ctx.font = T.serif(12.5, 400);
+  ctx.font = T.kai(12.5, 400);   /* App 版 .acname 用 YJKai */
   UI.drawSpacedText(ctx, '一苇杭之', midX, P.baseline(y, 12.5), 3, 'center');
   y += L_NAME + FLOW_GAP;
 
