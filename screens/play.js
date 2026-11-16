@@ -12,6 +12,7 @@ const Respond = require('../engine/respond.js');
 const Store = require('../core/store.js');
 const Hist = require('../core/hist.js');
 const GAMES = require('../core/games.js').GAMES;
+const Weave = require('../core/weave.js');
 
 const SAVE_PREFIX = 'yj_save_v1_';
 
@@ -485,6 +486,7 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   ctx.fillStyle = T.paper;
   ctx.fillRect(0, 0, W, H);
+  Weave.draw(ctx, W, H, T.id);
 
   const hits = [];
   this.hits = hits;

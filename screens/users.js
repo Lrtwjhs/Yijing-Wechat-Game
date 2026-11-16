@@ -8,6 +8,7 @@ const P = require('../core/page.js');
 const Store = require('../core/store.js');
 const Sound = require('../core/sound.js');
 const Confirm = require('../core/confirm.js');
+const Weave = require('../core/weave.js');
 
 const PADX = 18;
 const ROW_H = 89;
@@ -96,6 +97,7 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   ctx.fillStyle = T.paper;
   ctx.fillRect(0, 0, W, H);
+  Weave.draw(ctx, W, H, T.id);
 
   /* 页头固定不随列表滚动 */
   const meta = this._meta();

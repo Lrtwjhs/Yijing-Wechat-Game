@@ -9,6 +9,7 @@ const Store = require('../core/store.js');
 const Games = require('../core/games.js');
 const Sound = require('../core/sound.js');
 const Confirm = require('../core/confirm.js');
+const Weave = require('../core/weave.js');
 
 const PADX = 18;
 const ROW_H = 92;
@@ -57,6 +58,7 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   ctx.fillStyle = T.paper;
   ctx.fillRect(0, 0, W, H);
+  Weave.draw(ctx, W, H, T.id);
 
   const meta = Games.meta(this.gameId) || { name: '对局', en: '' };
   const hd = P.head(ctx, W, safeTop || 0, {

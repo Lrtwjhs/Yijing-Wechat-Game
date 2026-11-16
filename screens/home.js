@@ -10,6 +10,7 @@ const Icons = require('../core/icons.js');
 const S = require('../core/svgpath.js');
 const About = require('../core/about.js');
 const P = require('../core/page.js');
+const Weave = require('../core/weave.js');
 
 /* 顺序与文案照 App 版 GAMES：五子 → 黑白 → 围棋 → 象棋 → 国象 */
 const GAMES = [
@@ -120,6 +121,7 @@ Home.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   ctx.fillStyle = T.paper;
   ctx.fillRect(0, 0, W, H);
+  Weave.draw(ctx, W, H, T.id);
 
   ctx.save();
   ctx.translate(0, -this.scroll);

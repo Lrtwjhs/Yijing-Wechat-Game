@@ -8,6 +8,7 @@ const P = require('../core/page.js');
 const Store = require('../core/store.js');
 const Sound = require('../core/sound.js');
 const Games = require('../core/games.js');
+const Weave = require('../core/weave.js');
 
 const PADX = 18;
 const ROW_H = 89;
@@ -65,6 +66,7 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   ctx.fillStyle = T.paper;
   ctx.fillRect(0, 0, W, H);
+  Weave.draw(ctx, W, H, T.id);
 
   const meta = Games.meta(this.gameId) || { name: '对局', en: '' };
   const hd = P.head(ctx, W, safeTop || 0, {
