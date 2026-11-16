@@ -245,18 +245,20 @@ function nameStamp(ctx, o) {
   ctx.lineWidth = 0.6 * (size / 36);
   ctx.font = o.font;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  /* 不用 'middle'：它按字体的 ascent/descent 定位，而汉字墨迹并不在字身框
+     正中，京華老宋尤其明显，任何固定补偿只在某一字号准。改用 alphabetic
+     基线，按墨迹自身高度几何居中——36px 实测字面高 33、底缘低于基线 3.5，
+     即墨迹上缘 0.819em、下缘 0.097em，中心在基线上方 0.361em。 */
+  ctx.textBaseline = 'alphabetic';
+  const INK_MID = 0.361;
   const totalH = size * chars.length + gap * (chars.length - 1);
   const padY = (h - totalH) * 0.5;
   const mx = o.x + w * 0.5;
-  let my = o.y + padY + size * 0.5;
-  /* 京華的汉字字形在字身框内偏下（顶留 1.07、底留 0.47 em 换算），
-     不往上提会让字块整体压低，看起来"没居中" */
-  const lift = 0.3 * (size / 12);
+  let by = o.y + padY + size * 0.5 + INK_MID * size;
   for (let i = 0; i < chars.length; i++) {
-    ctx.fillText(chars[i], mx, my - lift);
-    ctx.strokeText(chars[i], mx, my - lift);
-    my += size + gap;
+    ctx.fillText(chars[i], mx, by);
+    ctx.strokeText(chars[i], mx, by);
+    by += size + gap;
   }
   ctx.restore();
 }
