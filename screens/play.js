@@ -56,6 +56,8 @@ function Play(app, gameId, opts) {
   this.offerLocked = false;    /* 礼数入口临时锁定：围棋数棋中 */
   this.recorded = false;       /* 本局是否已记账 */
   this.startedAt = Date.now(); /* 本局起算时刻：终局流水记时长用 */
+  this.lastSaveMoves = -1;     /* 上次落盘的手数：悔棋靠它认出来 */
+  this.freshGame = true;       /* 新局刚开，首存档不算悔棋 */
   this.engine = null;
 
   if (!this.mod) return;
@@ -201,11 +203,24 @@ Play.prototype.makeCtx = function () {
     },
     save: function () {
       self.saveNow();
+      /* 悔棋调侃（同 App 版 shell.js 的 save 回调）：手数比上次落盘少，说明这一下
+         是悔棋回退 —— 各棋 doUndo 回退后都调 ctx.save。新局刚开时手数为 0，
+         freshGame 为真，不调侃。taunt 自带 20 秒防连发，悔棋连点不会刷屏。 */
+      let mv = 0;
+      try { mv = (self.engine && self.engine.moves) ? (self.engine.moves() | 0) : 0; } catch (e) { mv = 0; }
+      if (!self.freshGame && self.lastSaveMoves >= 0 && mv < self.lastSaveMoves) {
+        const q = Persona.taunt('undo');
+        if (q) self.speak(q);
+      }
+      self.freshGame = false;
+      self.lastSaveMoves = mv;
     },
     newGame: function () {
       self.resetOffers();     /* 新的一局：余量给满、冷却归零 */
       self.recorded = false;  /* 也重新记账 */
       self.startedAt = Date.now();   /* 用时从头算（同 App 版 ctx.newGame） */
+      self.freshGame = true;         /* 新局首存档不算悔棋 */
+      self.lastSaveMoves = -1;
       self.clearSave();
       self.saveNow();
     },
@@ -345,7 +360,12 @@ Play.prototype.resume = function () {
     }
     const ok = this.engine.restore(st.e) !== false;
     this.pending = null;
-    if (ok) this.saveNow();     /* 续上后立刻落一次盘，宁可多写一次也不丢档 */
+    if (ok) {
+      this.saveNow();     /* 续上后立刻落一次盘，宁可多写一次也不丢档 */
+      /* 手数基线对齐到续上的这一手，免得「续弈后第一次悔棋」认不出来 */
+      try { this.lastSaveMoves = this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { this.lastSaveMoves = 0; }
+      this.freshGame = false;
+    }
     return ok;
   } catch (e) {
     return false;
