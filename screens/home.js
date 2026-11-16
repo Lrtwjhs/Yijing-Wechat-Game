@@ -126,15 +126,21 @@ Home.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.save();
   ctx.translate(0, -this.scroll);
 
-  /* ---- 标题「弈境」：App 用京華老宋体 + 0.6px 描边补墨量 ---- */
+  /* ---- 标题「弈境棋游」：App 用京華老宋体 + 0.6px 描边补墨量 ----
+     必须写全称：后台小程序名称为「弈境棋游」，「弈境」只是简称，
+     只写简称会被判「游戏名称与提审游戏不一致」而驳回备案。 */
   ctx.font = T.title(36, 400);
   ctx.fillStyle = T.ink;
   ctx.strokeStyle = T.ink;
   ctx.lineWidth = T.STAKE;
-  this._title(ctx, padX, L.titleBase);
-  /* 「境」重心偏沉，App 版上移 0.02em ≈ 0.72px；字宽按实测推进，不写死 36 */
-  const yAdv = ctx.measureText('弈').width;
-  this._titleChar(ctx, '境', padX + yAdv + 8, L.titleBase - 0.72);
+  const NAME = '弈境棋游';
+  let tx = padX;
+  for (let i = 0; i < NAME.length; i++) {
+    const ch = NAME.charAt(i);
+    /* 「境」重心偏沉，App 版上移 0.02em ≈ 0.72px；字宽按实测推进，不写死字号 */
+    this._titleChar(ctx, ch, tx, L.titleBase + (ch === '境' ? -0.72 : 0));
+    tx += ctx.measureText(ch).width + 8;
+  }
 
   /* ---- 副标题 ---- */
   ctx.font = T.serif(13.5, 400);
