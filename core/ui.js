@@ -196,7 +196,73 @@ function pickPress(hits, x, y, scroll) {
   return null;
 }
 
+/* 附名小印：手钤边栏 + 竖排两字，首页与关于页共用，尺寸按 w/21 等比缩放。
+   边栏不用几何矩形，四个细节缺一个就露"UI 感"：
+   ① 四角半径各异（基准 3.2/2.5/3.5/2.7），统一圆角会读成控件；
+   ② 四边中段偏移收在 0.5 内，只要「线不齐」，不要「框鼓成枕头」；
+   ③ 0.95 细线 + 极淡外晕，两遍等粗只会更黑更硬；
+   ④ 整枚斜 1.2°，手钤不可能端正。
+   字用调用方给的 font（京華老宋），描边按标题 0.6/36px 等比折算。 */
+function nameStamp(ctx, o) {
+  const w = o.w, h = o.h;
+  const k = w / 21;
+  const chars = o.chars || '棋游';
+  const size = o.size;
+  const gap = o.gap == null ? 3.2 : o.gap;
+  ctx.save();
+  const bcx = o.x + w * 0.5, bcy = o.y + h * 0.5;
+  ctx.translate(bcx, bcy);
+  ctx.rotate(-1.2 * Math.PI / 180);
+  ctx.translate(-bcx, -bcy);
+  ctx.strokeStyle = o.ink;
+  const path = function () {
+    const x = o.x, y = o.y;
+    const rTL = 3.2 * k, rTR = 2.5 * k, rBR = 3.5 * k, rBL = 2.7 * k;
+    ctx.beginPath();
+    ctx.moveTo(x + rTL, y);
+    ctx.quadraticCurveTo(x + w * 0.5, y - 0.28 * k, x + w - rTR, y);
+    ctx.quadraticCurveTo(x + w + 0.08 * k, y - 0.06 * k, x + w, y + rTR);
+    ctx.quadraticCurveTo(x + w - 0.44 * k, y + h * 0.5, x + w, y + h - rBR);
+    ctx.quadraticCurveTo(x + w + 0.06 * k, y + h + 0.06 * k, x + w - rBR, y + h);
+    ctx.quadraticCurveTo(x + w * 0.5, y + h + 0.5 * k, x + rBL, y + h);
+    ctx.quadraticCurveTo(x - 0.06 * k, y + h - 0.06 * k, x, y + h - rBL);
+    ctx.quadraticCurveTo(x - 0.4 * k, y + h * 0.5, x, y + rTL);
+    ctx.quadraticCurveTo(x - 0.08 * k, y + 0.06 * k, x + rTL, y);
+    ctx.closePath();
+  };
+  ctx.globalAlpha = 0.08;
+  ctx.lineWidth = 2.4 * k;
+  path();
+  ctx.stroke();
+  ctx.globalAlpha = 0.94;
+  ctx.lineWidth = 0.95 * k;
+  path();
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = o.ink;
+  ctx.strokeStyle = o.ink;
+  ctx.lineWidth = 0.6 * (size / 36);
+  ctx.font = o.font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const totalH = size * chars.length + gap * (chars.length - 1);
+  const padY = (h - totalH) * 0.5;
+  const mx = o.x + w * 0.5;
+  let my = o.y + padY + size * 0.5;
+  /* 京華的汉字字形在字身框内偏下（顶留 1.07、底留 0.47 em 换算），
+     不往上提会让字块整体压低，看起来"没居中" */
+  const lift = 0.3 * (size / 12);
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], mx, my - lift);
+    ctx.strokeText(chars[i], mx, my - lift);
+    my += size + gap;
+  }
+  ctx.restore();
+}
+
 module.exports = {
+  nameStamp: nameStamp,
   roundRectPath: roundRectPath,
   fillRoundRect: fillRoundRect,
   strokeRoundRect: strokeRoundRect,

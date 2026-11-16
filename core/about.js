@@ -164,6 +164,17 @@ About.prototype._drawInfo = function (ctx, W, H, cw, cx) {
   ctx.fillText('境', nx + wY + gapJ, nameBase - 0.38);
   ctx.strokeText('境', nx + wY + gapJ, nameBase - 0.38);
   ctx.restore();
+
+  /* 附名「棋游」：与首页同款小印，按 19px 题名缩到 14×23（题名字面高约 17，
+     印略大一圈才像钤上去的），悬在题名右侧空白处。不参与居中 —— 题名仍是
+     视觉中心，印作落款，底缘压字面底（19px 下沉约 1.9px）。 */
+  UI.nameStamp(ctx, {
+    x: midX + totalW * 0.5 + 9,
+    y: nameBase + 1.9 - 23,
+    w: 14, h: 23,
+    chars: '棋游', size: 8.5, gap: 2.2,
+    font: T.title(8.5, 400), ink: T.ink
+  });
   y += L_TITLE;
 
   /* 副题 */

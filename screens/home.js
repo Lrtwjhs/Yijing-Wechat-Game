@@ -139,70 +139,18 @@ Home.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   this._titleChar(ctx, '境', padX + yAdv + 8, L.titleBase - 0.72);
 
   /* 附名「棋游」：盖在主标题右下角的一枚竖排小印，与「弈境」同行合读为全称。
-     不用朱红，避免与右上角「弈」朱印抢。
-     边栏按手钤来做，不用几何矩形：① 四角半径各不相同（3.4/2.7/3.6/2.9），
-     统一圆角会读成 UI 控件；② 四条边中点一凸一凹，边线有呼吸；③ 整枚斜 1.2°，
-     手钤不可能端正；④ 墨色分两层错开 0.3px 叠出浓淡。 */
+     不用朱红，避免与右上角「弈」朱印抢；边栏形制统一走 UI.nameStamp，与关于页同源。
+     底缘按「字面底」算：宋体汉字实际底缘比基线低约 3.5px，压基线才与「境」齐。 */
   const wYi = ctx.measureText('弈').width;
   const wJing = ctx.measureText('境').width;
   const boxW = 21, boxH = 33;
-  const boxX = padX + wYi + 8 + wJing + 10;
-  const boxY = L.titleBase + 3.5 - boxH;
-  ctx.save();
-  const bcx = boxX + boxW * 0.5, bcy = boxY + boxH * 0.5;
-  ctx.translate(bcx, bcy);
-  ctx.rotate(-1.2 * Math.PI / 180);
-  ctx.translate(-bcx, -bcy);
-  ctx.strokeStyle = T.ink;
-  const sealPath = (dx) => {
-    const x = boxX + dx, y = boxY + dx * 0.7;
-    const w = boxW, h = boxH;
-    const rTL = 3.2, rTR = 2.5, rBR = 3.5, rBL = 2.7;
-    ctx.beginPath();
-    ctx.moveTo(x + rTL, y);
-    /* 四边偏移都在 0.5 以内：要的是「线不齐」，不是「框鼓起来」，
-       曲线中点实际只走控制点的一半，0.4 的偏移落到纸上约 0.2px，放大才看得见 */
-    ctx.quadraticCurveTo(x + w * 0.5, y - 0.28, x + w - rTR, y);
-    ctx.quadraticCurveTo(x + w + 0.08, y - 0.06, x + w, y + rTR);
-    ctx.quadraticCurveTo(x + w - 0.44, y + h * 0.5, x + w, y + h - rBR);
-    ctx.quadraticCurveTo(x + w + 0.06, y + h + 0.06, x + w - rBR, y + h);
-    ctx.quadraticCurveTo(x + w * 0.5, y + h + 0.5, x + rBL, y + h);
-    ctx.quadraticCurveTo(x - 0.06, y + h - 0.06, x, y + h - rBL);
-    ctx.quadraticCurveTo(x - 0.4, y + h * 0.5, x, y + rTL);
-    ctx.quadraticCurveTo(x - 0.08, y + 0.06, x + rTL, y);
-    ctx.closePath();
-  };
-  /* 细线落墨 + 极淡外晕：两遍等粗只会更黑更硬，唯有一细一散才像印泥吃进纸里 */
-  ctx.globalAlpha = 0.08;
-  ctx.lineWidth = 2.4;
-  sealPath(0);
-  ctx.stroke();
-  ctx.globalAlpha = 0.94;
-  ctx.lineWidth = 0.95;
-  sealPath(0);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  /* 竖排逐字：字号 12 才看得出京華的横细竖粗，与标题同一字体同一浓度。
-     描边按标题 0.6/36px 等比折算（0.6 × 12/36 = 0.2），细字才不显灰。 */
-  ctx.fillStyle = T.ink;
-  ctx.strokeStyle = T.ink;
-  ctx.lineWidth = T.STAKE * (12 / 36);
-  ctx.font = T.title(12, 400);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const cx2 = boxX + boxW * 0.5;
-  /* 上下留白按几何均分，不写死：字 12、字距 3.2 时上下各 3.4，写死会偏下 */
-  const gapY = 3.2;
-  const padY = (boxH - (12 * 2 + gapY)) * 0.5;
-  let cy2 = boxY + padY + 12 * 0.5;
-  for (const ch of ['棋', '游']) {
-    /* 京華的汉字字形在字身框内偏下（顶留 1.07、底留 0.47），故要上提 0.5 才视觉居中 */
-    ctx.fillText(ch, cx2, cy2 - 0.3);
-    ctx.strokeText(ch, cx2, cy2 - 0.3);
-    cy2 += 12 + gapY;
-  }
-  ctx.restore();
+  UI.nameStamp(ctx, {
+    x: padX + wYi + 8 + wJing + 10,
+    y: L.titleBase + 3.5 - boxH,
+    w: boxW, h: boxH,
+    chars: '棋游', size: 12, gap: 3.2,
+    font: T.title(12, 400), ink: T.ink
+  });
 
   /* ---- 副标题 ---- */
   ctx.font = T.serif(13.5, 400);
