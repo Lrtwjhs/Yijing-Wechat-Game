@@ -159,11 +159,25 @@ ok(!p.offerTick || p.offerTick.dead, '终局不刷新读数');
 ok(p.askBox.menu.every(function (m) { return m.on === false; }), '终局各行皆灰');
 ok(p.askBox.menu[0].extra.indexOf('候') < 0, '终局不显示候时', p.askBox.menu[0].extra);
 
+/* 面板开着时对手评估：礼数先挂起，收面板再补露（App 的确认层压在礼数层底下） */
+const v = new Play(app, 'gomoku', { side: 'black', levelN: 3 });
+render(v);
+v.openMore();
+render(v);
+v.pendingAsk = 'draw';
+let flushed = '';
+v.aiAsk = function (k) { flushed = k; };
+const vs = v.sheetRect;
+v.tapAsk(vs.x - 6, vs.y - 6);          /* 卡外收起 */
+ok(!v.askBox, '收面板');
+ok(flushed === 'draw' && !v.pendingAsk, '收起后补露挂起的对手礼数', flushed);
+v.destroy();
+
 /* 出栈不留定时器 */
 p.destroy();
 ok(!p.offerTick || p.offerTick.dead, '出栈后无礼数刷新');
 
-/* 数棋中礼数入口锁定：点不开，只给一句 */
+/* 数棋中礼数入口锁定：点不开，也不给提示（App 版直接 disabled） */
 const q = new Play(app, 'go', { side: 'black', levelN: 3 });
 render(q);
 q.openMore();
@@ -174,7 +188,7 @@ render(q);
 app.lastToast = '';
 q.openMore();
 ok(!q.askBox, '锁定后点不开');
-ok(app.lastToast.indexOf('数棋') >= 0, '锁定给出提示', app.lastToast);
+ok(app.lastToast === '', '锁定后静默（同 App disabled）', app.lastToast);
 q.ctx.lockOffer(false);
 q.openMore();
 ok(!!(q.askBox && q.askBox.menu), '解锁后恢复');

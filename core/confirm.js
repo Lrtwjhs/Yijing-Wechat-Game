@@ -7,6 +7,7 @@
 const T = require('../theme.js');
 const UI = require('./ui.js');
 
+const NO_LINE_START = '，。、；：！？）」』】》〉…—·,.!?;:)]}';
 function wrapLines(ctx, text, maxW) {
   const out = [];
   const src = String(text == null ? '' : text).split('\n');
@@ -16,8 +17,14 @@ function wrapLines(ctx, text, maxW) {
     for (let i = 0; i < chars.length; i++) {
       const t = line + chars[i];
       if (ctx.measureText(t).width > maxW && line) {
-        out.push(line);
-        line = chars[i];
+        /* 避头点：标点不另起一行，跟着上一行悬挂（同浏览器 CJK 折行） */
+        if (NO_LINE_START.indexOf(chars[i]) >= 0) {
+          out.push(t);
+          line = '';
+        } else {
+          out.push(line);
+          line = chars[i];
+        }
       } else {
         line = t;
       }

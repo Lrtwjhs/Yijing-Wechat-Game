@@ -33,11 +33,13 @@ function Users(app, gameId) {
   this.form = null;          /* { mode:'create'|'edit', uid, value, err } */
   this.kbH = 0;              /* 软键盘高度：起键盘时把浮层顶到键盘上方 */
   this.confirm = new Confirm();   /* 删除 / 改名的二次确认，与对局页同一形制 */
+  this.ovBorn = 0;           /* 浮层入场动效起点：遮罩淡入 + 卡片上浮 */
   this._kbBound = false;
 }
 
 /* 入场未结束时保持逐帧重绘（多算一行给「新增账号」） */
 Users.prototype.animating = function () {
+  if ((this.form || this.confirm.on()) && Date.now() < this.ovBorn + 240) return true;
   return UI.rising(this.born, Store.list().length + 2);
 };
 
@@ -155,8 +157,31 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   ctx.restore();
 
-  if (this.form) this._drawForm(ctx, W, H);
-  else this.confirm.draw(ctx, W, H);     /* 改名 / 删除的二次确认压在最上层 */
+  if (this.form || this.confirm.on()) {
+    if (!this.ovBorn) this.ovBorn = Date.now();   /* 浮层入场起点，收起即清零 */
+    const a = this._ovT();
+    if (this.form) {
+      this._drawForm(ctx, W, H, a);
+    } else {
+      /* 改名 / 删除的二次确认压在最上层：同样跟着遮罩淡入、卡片上浮 10px */
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(0, (1 - a) * 10);
+      this.confirm.draw(ctx, W, H);
+      ctx.restore();
+    }
+  } else {
+    this.ovBorn = 0;
+  }
+};
+
+/* 浮层入场：遮罩 0.2s 淡入、卡片 0.22s 自下浮起（App 版 .2s / .22s ease） */
+Users.prototype._ovT = function () {
+  if (!this.ovBorn) return 1;
+  const t = (Date.now() - this.ovBorn) / 220;
+  if (t >= 1) return 1;
+  if (t <= 0) return 0;
+  return 1 - Math.pow(1 - t, 3);
 };
 
 Users.prototype._row = function (ctx, W, r) {
@@ -383,11 +408,15 @@ Users.prototype.submitForm = function () {
   this.app.invalidate();
 };
 
-Users.prototype._drawForm = function (ctx, W, H) {
+Users.prototype._drawForm = function (ctx, W, H, a) {
   const f = this.form;
+  const k = (a == null) ? 1 : a;
   ctx.save();
+  ctx.globalAlpha = k;
   ctx.fillStyle = T.overlay;
   ctx.fillRect(0, 0, W, H);
+  /* 遮罩铺满后再位移：卡片随入场自下浮起 8px（App 版 .ucard translateY(8px)） */
+  ctx.translate(0, (1 - k) * 8);
 
   const cw = Math.min(W * 0.8, 330);
   /* 严格按 App 版 .ucard 盒模型：padding 26/24/20、标题行 24 + 9 + 副题行 17

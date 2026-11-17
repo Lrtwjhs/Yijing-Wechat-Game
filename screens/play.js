@@ -31,6 +31,8 @@ function Play(app, gameId, opts) {
   this.over = null;        /* { title, sub, result } */
   this.overBorn = 0;       /* 结算卡入场动效起点 */
   this.askBox = null;      /* { title, msg, okText, onOk, cancelText } */
+  this.askBorn = 0;        /* 浮层入场动效起点（遮罩淡入 + 卡片上浮） */
+  this.pendingAsk = null;  /* 礼数面板开着时，对手已定的礼数先挂起，收面板后再露窗 */
   this.mood = { m: 0, s: null, still: 0, play: 2 };
   /* 礼数：每局各类三次，同类再次发起须过冷却（短局 30 秒、长局 60 秒，同 App 版） */
   this.offerLeft = { resign: 3, draw: 3, surrender: 3 };
@@ -102,6 +104,7 @@ Play.prototype.resetOffers = function () {
   this.offerLeft = { resign: 3, draw: 3, surrender: 3 };
   this.offerLast = { resign: 0, draw: 0, surrender: 0 };
   this.aiOfferLeft = { resign: 3, draw: 3, surrender: 3 };
+  this.pendingAsk = null;
 };
 
 /* 存档键与 App 版同构：uid | 棋种 | 档位 | 执子。
@@ -712,8 +715,11 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   /* ---- 浮层：结算在下、礼数与确认在上（终局后仍可开礼数） ---- */
   if (this.over && !this.over.hidden) this.drawOver(ctx, W, H);
   if (this.askBox) {
+    if (!this.askBorn) this.askBorn = Date.now();   /* 入场动效起点：关掉即清零，下次重起 */
     if (this.askBox.menu) this.drawSheet(ctx, W, H);
     else this.drawAsk(ctx, W, H);
+  } else {
+    this.askBorn = 0;
   }
 };
 
@@ -862,10 +868,23 @@ Play.prototype.drawBtn = function (ctx, r) {
 
 /* 礼数面板：对自 App 版 .ocard（宽 min(84vw,340)、圆角 20、内边距 24/18/18）
    标题「策 略」字距 5，副题一行；每项一行「名称 / 说明 / 余量」，末枚「收 起」描边键 */
+/* 浮层入场：遮罩 0.2s 淡入、卡片 0.22s 自下浮起 10px（App 版 .2s / .22s ease） */
+Play.prototype.askT = function () {
+  if (!this.askBorn) return 1;
+  const t = (Date.now() - this.askBorn) / 220;
+  if (t >= 1) return 1;
+  if (t <= 0) return 0;
+  return 1 - Math.pow(1 - t, 3);        /* easeOutCubic 近似 CSS 的 ease */
+};
+
 Play.prototype.drawSheet = function (ctx, W, H) {
   const b = this.askBox;
+  const a = this.askT();
+  ctx.save();
+  ctx.globalAlpha = a;
   ctx.fillStyle = 'rgba(36,32,26,.34)';
   ctx.fillRect(0, 0, W, H);
+  ctx.translate(0, (1 - a) * 10);
 
   /* 逐条对 .ocard / .ot / .osub / .olist / .orow / .oc / .oai / .oback：
      宽 min(84vw,340)、圆角 20、内边距 24/18/18 */
@@ -1032,6 +1051,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   ctx.fillStyle = T.ink2;
   UI.drawSpacedText(ctx, b.cancelText || '收 起', cx + cw * 0.5, btnY + 25, 2, 'center');
   ctx.textAlign = 'left';
+  ctx.restore();          /* 对应 drawSheet 开头的 save（入场淡入/上浮） */
 };
 
 /* 二次确认浮层：对自 App 版 .ccard / .ct / .cs / .cbtns / .cbtn2
@@ -1039,8 +1059,12 @@ Play.prototype.drawSheet = function (ctx, W, H) {
    取消在左、确认在右；默认「取消」实心竹青（防误触），okPrimary 时反转 */
 Play.prototype.drawAsk = function (ctx, W, H) {
   const b = this.askBox;
+  const a = this.askT();
+  ctx.save();
+  ctx.globalAlpha = a;
   ctx.fillStyle = T.overlay;
   ctx.fillRect(0, 0, W, H);
+  ctx.translate(0, (1 - a) * 10);
 
   const cw = Math.min(W * 0.86, 332);
   const padX = 22, padTop = 26, padBottom = 22;
@@ -1101,7 +1125,7 @@ Play.prototype.drawAsk = function (ctx, W, H) {
       UI.fillRoundRect(ctx, lx, btnY, bw, btnH, 13, T.jade);
       ctx.fillStyle = T.jadeInk;
     }
-    ctx.font = T.serif(14, 400);
+    ctx.font = T.sans(14, 400);
     UI.drawSpacedText(ctx, b.cancelText || '取消', lx + bw * 0.5, btnY + 28, 2, 'center');
   }
 
@@ -1110,16 +1134,17 @@ Play.prototype.drawAsk = function (ctx, W, H) {
     const ow = single ? innerW : bw;
     this.askOk = { x: ox, y: btnY, w: ow, h: btnH };
     UI.fillRoundRect(ctx, ox, btnY, ow, btnH, 13, T.jade);
-    ctx.font = T.serif(14, 400);
+    ctx.font = T.sans(14, 400);
     ctx.fillStyle = T.jadeInk;
     UI.drawSpacedText(ctx, b.okText || '确定', ox + ow * 0.5, btnY + 28, 2, 'center');
   } else {
     UI.strokeRoundRect(ctx, rx, btnY, bw, btnH, 13, T.line, 1);
-    ctx.font = T.serif(14, 400);
+    ctx.font = T.sans(14, 400);
     ctx.fillStyle = T.ink2;
     UI.drawSpacedText(ctx, b.okText || '确定', rx + bw * 0.5, btnY + 28, 2, 'center');
   }
   ctx.textAlign = 'left';
+  ctx.restore();          /* 对应 drawAsk 开头的 save */
 };
 
 /* 终局题句池：与 App 版一一对应，抽签在结算那刻定下，重绘不再变 */
@@ -1324,6 +1349,7 @@ Play.prototype.drawOver = function (ctx, W, H) {
 };
 
 /* 按宽度折行，返回行数组（供先量后画） */
+const NO_LINE_START = '，。、；：！？）」』】》〉…—·,.!?;:)]}';
 function wrapLines(ctx, text, maxW) {
   const out = [];
   const src = String(text == null ? '' : text).split('\n');
@@ -1333,8 +1359,14 @@ function wrapLines(ctx, text, maxW) {
     for (let i = 0; i < chars.length; i++) {
       const t = line + chars[i];
       if (ctx.measureText(t).width > maxW && line) {
-        out.push(line);
-        line = chars[i];
+        /* 避头点：标点不另起一行，跟着上一行悬挂（同浏览器 CJK 折行） */
+        if (NO_LINE_START.indexOf(chars[i]) >= 0) {
+          out.push(t);
+          line = '';
+        } else {
+          out.push(line);
+          line = chars[i];
+        }
       } else {
         line = t;
       }
@@ -1493,8 +1525,8 @@ const OFFER_DEFS = [
 ];
 
 Play.prototype.openMore = function () {
-  /* 数棋中入口锁定：点不开，只给一句，免得数到一半又议和（同 App 版 disabled） */
-  if (this.offerLocked) { this.app.toast('数棋中 · 礼数暂不论'); return; }
+  /* 数棋中入口锁定：App 版把礼数钮直接置 disabled，点了毫无反馈，照抄静默 */
+  if (this.offerLocked) return;
   const e = this.engine;
   let menu;
   let keys;
@@ -1551,6 +1583,7 @@ Play.prototype.tapAsk = function (x, y) {
         this.askBox = null;
         this.stopOfferTick();
         try { it.fn(); } catch (e) {}
+        this.flushPendingAsk();
         this.app.invalidate();
         return true;
       }
@@ -1558,12 +1591,14 @@ Play.prototype.tapAsk = function (x, y) {
     if (inRect(x, y, this.menuCancel)) {
       this.askBox = null;
       this.stopOfferTick();
+      this.flushPendingAsk();
       this.app.invalidate();
     } else if (this.sheetRect && !inRect(x, y, this.sheetRect)) {
       /* 点卡外空白：收起面板（同 App 版 courtesyOverlay 的遮罩点击），
          卡内空白处不关窗 —— 只有 .orow / #oClose 与遮罩本身有事件 */
       this.askBox = null;
       this.stopOfferTick();
+      this.flushPendingAsk();
       this.app.invalidate();
     }
     return true;
@@ -1654,6 +1689,15 @@ Play.prototype.refreshOfferMenu = function () {
 /* 礼数面板每秒刷新：冷却读数递减，归零后行自动恢复常态（同 App 版 offerTick） */
 Play.prototype.stopOfferTick = function () {
   if (this.offerTick) { clearInterval(this.offerTick); this.offerTick = null; }
+};
+/* 礼数面板收起后，把挂起的那桩对手礼数补露出来：
+   App 里确认层 z-index 60 低于礼数层 61，面板开着时窗被压在底下，收起才见 */
+Play.prototype.flushPendingAsk = function () {
+  const k = this.pendingAsk;
+  if (!k) return;
+  this.pendingAsk = null;
+  if (this.over || this.askBox) return;
+  this.aiAsk(k);
 };
 Play.prototype.startOfferTick = function () {
   const self = this;
@@ -1748,6 +1792,7 @@ Play.prototype.askLeave = function (toHome) {
 Play.prototype.destroy = function () {
   if (this.sayTicker) { clearInterval(this.sayTicker); this.sayTicker = null; }
   if (this.sayTimer) { clearTimeout(this.sayTimer); this.sayTimer = null; }
+  this.pendingAsk = null;
   this.stopOfferTick();
   this.thinkStop();
   this.waitStop();
@@ -1791,7 +1836,11 @@ Play.prototype.startTicker = function () {
   const self = this;
   if (this.sayTicker) clearInterval(this.sayTicker);
   this.sayTicker = setInterval(function () {
-    if (self.over || self.askBox) return;
+    /* 终局、或已有一桩礼数挂起在等：本拍不评估 */
+    if (self.over || self.pendingAsk) return;
+    /* 确认类浮层开着就让开一拍；礼数面板开着不影响评估（App 只认确认框），
+       评估出的礼数先挂起，等面板收起再露窗（App 里那扇窗压在礼数层底下） */
+    if (self.askBox && !self.askBox.menu) return;
     const e = self.engine;
     let s0 = 0, mv = 0;
     try { s0 = e && e.strength ? e.strength() : 0; } catch (err) { s0 = 0; }
@@ -1810,7 +1859,12 @@ Play.prototype.startTicker = function () {
         }
       });
     } catch (err) { ask = null; }
-    if (ask) { self.lastStrengthSeen = s0; self.aiAsk(ask); return; }
+    if (ask) {
+      self.lastStrengthSeen = s0;
+      if (self.askBox) { self.pendingAsk = ask; return; }   /* 面板开着：先挂起 */
+      self.aiAsk(ask);
+      return;
+    }
 
     const now = Date.now();
     let said = null;
@@ -2019,6 +2073,8 @@ function sideWord(name) {
 /* 思考中的三点是逐帧动画，需主循环持续重绘 */
 Play.prototype.animating = function () {
   if (this.thinking) return true;
+  /* 浮层入场：遮罩 0.2s 淡入 + 卡片 0.22s 上浮 */
+  if (this.askBox && Date.now() < this.askBorn + 240) return true;
   /* 结算卡印章入场 + 两圈光晕 + 胜局辉光，约 2.9 秒内持续重绘 */
   if (this.over && !this.over.hidden && Date.now() < this.overBorn + 2900) return true;
   /* 气泡淡入淡出与展示期间需要持续重绘 */
