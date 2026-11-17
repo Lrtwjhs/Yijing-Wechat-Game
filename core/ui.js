@@ -30,18 +30,38 @@ function strokeRoundRect(ctx, x, y, w, h, r, color, width) {
   ctx.stroke();
 }
 
+/* 从 ctx.font 串里取字号 */
+function fontPx(ctx) {
+  const m = /([\d.]+)px/.exec(ctx.font || '');
+  return m ? parseFloat(m[1]) : 0;
+}
+
+/* 单字前进量。中文全角字在排版上就是 1em 见方，前进量按字号算最稳。
+   安卓真机（Mi 10 / 微信 8.0.80）实测：serif 串回落后 measureText 只报到
+   0.8 个字号，而 fillText 实际画满 1 个字号，逐字排版于是叠字（「新增账号」
+   浮层已复现）。故全角字一律不低于字号；西文仍按测量值。 */
+function charW(ctx, ch, size) {
+  const w = ctx.measureText(ch).width;
+  if (size > 0 && w < size && /[\u2E80-\u9FFF\u3000-\u303F\uFF00-\uFFEF]/.test(ch)) {
+    return size;
+  }
+  return w;
+}
+
 /* 字距文本：Canvas 的 letterSpacing 在部分基础库缺失，逐字排版更稳。
    调用前 ctx.font 必须已设好，measureText 才准。 */
 function measureSpaced(ctx, text, gap) {
   const chars = Array.from(String(text));
+  const size = fontPx(ctx);
   let w = 0;
-  for (let i = 0; i < chars.length; i++) w += ctx.measureText(chars[i]).width;
+  for (let i = 0; i < chars.length; i++) w += charW(ctx, chars[i], size);
   return w + gap * Math.max(0, chars.length - 1);
 }
 
 /* align: 'left' | 'center' | 'right'，x 为对齐基准点，y 为基线 */
 function drawSpacedText(ctx, text, x, y, gap, align) {
   const chars = Array.from(String(text));
+  const size = fontPx(ctx);
   const total = measureSpaced(ctx, text, gap);
   let cx = x;
   if (align === 'center') cx = x - total * 0.5;
@@ -51,7 +71,7 @@ function drawSpacedText(ctx, text, x, y, gap, align) {
   ctx.textAlign = 'left';
   for (let i = 0; i < chars.length; i++) {
     ctx.fillText(chars[i], cx, y);
-    cx += ctx.measureText(chars[i]).width + gap;
+    cx += charW(ctx, chars[i], size) + gap;
   }
   ctx.textAlign = prevAlign;
   return total;

@@ -5,8 +5,11 @@
 
    注意：默认主题是「暖米」(xuanzhi)，不是素白 —— App 版 :root 即暖米。 */
 
-const SERIF = '"Songti SC","STSong","Noto Serif SC","SimSun",serif';
-const SANS = '-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+/* 安卓真机实测：只在串里挂 "Songti SC"/"STSong" 时，Skia 回落到的字体
+   measureText 与 fillText 宽度不一致，逐字排版会叠字（新增账号浮层即此症）。
+   补上安卓实际存在的 Noto/Source Han 族名，让测量与绘制落在同一字体上。 */
+const SERIF = '"Songti SC","STSong","Noto Serif CJK SC","Noto Serif SC","Source Han Serif SC","SimSun",serif';
+const SANS = '-apple-system,"PingFang SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif';
 
 /* 标题字：App 内嵌京華老宋体（13MB），此处改用子集（assets/yj-title.ttf，695KB，
    覆盖 App 全部界面文案用字）。game.js 启动时 wx.loadFont 成功后把真实 family

@@ -365,7 +365,9 @@ Users.prototype._drawForm = function (ctx, W, H) {
   ctx.fillRect(0, 0, W, H);
 
   const cw = Math.min(W * 0.8, 330);
-  const ch = 236;
+  /* 高度按 App 版 .ucard 的盒模型反推：padding 26/20 + 标题行 24 + 9 + 副标题行 14
+     + 16 + 输入框 46 + 7 + 错误行 16 + 6 + 按钮 44 ≈ 228 */
+  const ch = 228;
   const cx = (W - cw) * 0.5, cy = (H - ch) * 0.5;
 
   ctx.save();
@@ -375,16 +377,18 @@ Users.prototype._drawForm = function (ctx, W, H) {
   UI.fillRoundRect(ctx, cx, cy, cw, ch, 20, T.card);
   ctx.restore();
 
+  /* 标题：.ut 的 20px/700、字距 5。基线按「盒顶 26 + 行高 24 内偏 22」落位 */
   ctx.font = T.serif(20, 700);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '改 换 名 号', cx + cw * 0.5, cy + 26 + 20, 5, 'center');
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '改 换 名 号', cx + cw * 0.5, cy + 48, 5, 'center');
 
+  /* 副标题：.us 的 margin-top 9 是盒间距，换算成基线在 cy+71（原写 55 会压住标题） */
   ctx.font = T.sans(12, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, f.mode === 'create' ? '本机数据储存 · 名字最长 7 字' : '战绩与存档随账号保留 · 名字最长 7 字', cx + cw * 0.5, cy + 55, 1, 'center');
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '本机数据储存 · 名字最长 7 字' : '战绩与存档随账号保留 · 名字最长 7 字', cx + cw * 0.5, cy + 71, 1, 'center');
 
-  /* 输入框 */
-  const ix = cx + 24, iw = cw - 48, iy = cy + 78, ih = 46;
+  /* 输入框：.uinput 的 margin-top 16 → 盒顶 cy+89，高 46 */
+  const ix = cx + 24, iw = cw - 48, iy = cy + 89, ih = 46;
   UI.fillRoundRect(ctx, ix, iy, iw, ih, 12, T.paper);
   UI.strokeRoundRect(ctx, ix, iy, iw, ih, 12, f.err ? T.accentLine : T.line, 1);
   ctx.font = T.serif(17, 400);
