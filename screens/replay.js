@@ -1,0 +1,343 @@
+/* 弈境 · 复盘
+   入口在用户页的账号行（「复盘」小钮），只列该账号自己的对局。
+   两种形态同屏切换：
+     · 列表：最近十局，新在前，一行一局；
+     · 细看：棋面 + 第 N/M 手 + 上一手 / 播放 / 下一手。
+
+   回放不重演着法，而是直接把终局前逐手抓的引擎快照 restore 回棋盘 ——
+   五种棋的着法编码各不相同，快照才是各引擎自己的口径。restore 时把
+   turn 一律强制成「玩家回合」，免得国际象棋/中国象棋在 restore 里自动
+   让 AI 走一手（loadState 里 `if (turn === AI_C) aiPlay()`）。 */
+
+const T = require('../theme.js');
+const UI = require('../core/ui.js');
+const P = require('../core/page.js');
+const Store = require('../core/store.js');
+const Replay = require('../core/replay.js');
+const MOD = require('../core/games.js');
+const Rank = require('../engine/rank.js');
+const Weave = require('../core/weave.js');
+
+const PADX = 18;
+const ROW_H = 74;
+const ROW_GAP = 10;
+const VERDICT = { win: '胜', draw: '和', lose: '负' };
+
+function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+function stamp(ts) {
+  const d = new Date(ts || 0);
+  return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+function durText(sec) {
+  const s = Math.max(0, sec | 0);
+  const m = Math.floor(s / 60);
+  return m > 0 ? (m + ' 分 ' + (s % 60) + ' 秒') : (s + ' 秒');
+}
+
+/* 引擎只需要这些：思考/音效/存档等一律空操作，回放不产生副作用 */
+function silentCtx(sideId) {
+  return {
+    level: 5, levelN: 5, side: sideId, sideName: '',
+    mood: { m: 0, s: null, still: 0, play: 2 },
+    thinking: function () {},
+    status: function () {},
+    tap: function () {},
+    save: function () {},
+    note: function () {},
+    vibrate: function () {},
+    newGame: function () {},
+    confirm: function () {},
+    gameOver: function () {},
+    lockOffer: function () {},
+    lockLeave: function () {}
+  };
+}
+
+function Review(app, uid) {
+  this.app = app;
+  this.uid = uid;
+  this.rows = Replay.list(uid);
+  this.idx = -1;          /* -1 = 列表态；>=0 = 细看态，指向 this.rows */
+  this.step = 0;
+  this.playing = false;
+  this.timer = null;
+  this.engine = null;
+  this.scroll = 0;
+  this.born = Date.now();
+  this.hits = [];
+}
+
+Review.prototype.animating = function () {
+  return this.idx < 0 && UI.rising(this.born, this.rows.length + 1);
+};
+
+Review.prototype.layout = function (W, H, safeTop, safeBottom) {
+  const head = { bottom: P.headBottom(W, safeTop || 0) };
+  const rows = [];
+  let cy = head.bottom + 14;
+  for (let i = 0; i < this.rows.length; i++) {
+    rows.push({ y: cy, h: ROW_H });
+    cy += ROW_H + ROW_GAP;
+  }
+  const foot = P.footPin(cy, H, safeBottom, {});
+  const maxScroll = Math.max(0, foot.bottom + (safeBottom || 0) - H);
+  return { W: W, H: H, head: head, rows: rows, foot: foot, maxScroll: maxScroll };
+};
+
+Review.prototype._open = function (i) {
+  this.idx = i;
+  this.step = 0;
+  this.playing = false;
+  this._build();
+  this.app.invalidate();
+};
+
+Review.prototype._build = function () {
+  this._teardown();
+  const rec = this.rows[this.idx];
+  if (!rec) return;
+  const mod = MOD.mod(rec.game);
+  if (!mod) return;
+  const sides = mod.sides || [];
+  try {
+    this.engine = mod.create({
+      ctx: silentCtx(sides[0] ? sides[0].id : 'black'),
+      invalidate: function () {}
+    });
+  } catch (e) {
+    this.engine = null;
+    return;
+  }
+  this._apply(0);
+};
+
+Review.prototype._apply = function (k) {
+  const rec = this.rows[this.idx];
+  if (!rec || !this.engine) return;
+  const st = Replay.unpack(rec.steps[k] || rec.steps[0] || {});
+  /* 强制玩家回合：国际象棋 / 中国象棋的 loadState 会在 AI 回合自动走一手 */
+  if (typeof st.turn === 'number') st.turn = 1;
+  try { this.engine.restore(st); } catch (e) {}
+};
+
+Review.prototype._teardown = function () {
+  this._stop();
+  if (this.engine && this.engine.destroy) {
+    try { this.engine.destroy(); } catch (e) {}
+  }
+  this.engine = null;
+};
+
+Review.prototype._stop = function () {
+  this.playing = false;
+  if (this.timer) { clearInterval(this.timer); this.timer = null; }
+};
+
+Review.prototype._play = function () {
+  if (this.playing) { this._stop(); this.app.invalidate(); return; }
+  const rec = this.rows[this.idx];
+  if (!rec || this.step >= rec.steps.length - 1) return;
+  const self = this;
+  this.playing = true;
+  this.timer = setInterval(function () {
+    if (self.step >= self.rows[self.idx].steps.length - 1) { self._stop(); self.app.invalidate(); return; }
+    self.step++;
+    self._apply(self.step);
+    self.app.invalidate();
+  }, 700);
+  this.app.invalidate();
+};
+
+Review.prototype._step = function (d) {
+  const rec = this.rows[this.idx];
+  if (!rec) return;
+  this._stop();
+  this.step = Math.max(0, Math.min(rec.steps.length - 1, this.step + d));
+  this._apply(this.step);
+  this.app.invalidate();
+};
+
+Review.prototype._back = function () {
+  this._teardown();
+  this.idx = -1;
+  this.app.invalidate();
+};
+
+Review.prototype.destroy = function () {
+  this._teardown();
+};
+
+/* ---------- 绘制 ---------- */
+Review.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
+  const L = this.layout(W, H, safeTop || 0, safeBottom || 0);
+  this.L = L;
+  this.hits = [];
+
+  if (this.scroll > L.maxScroll) this.scroll = L.maxScroll;
+  if (this.scroll < 0) this.scroll = 0;
+
+  ctx.fillStyle = T.paper;
+  ctx.fillRect(0, 0, W, H);
+  Weave.draw(ctx, W, H, T.id);
+
+  if (this.idx >= 0) {
+    this._drawOne(ctx, W, H, safeTop || 0, safeBottom || 0);
+  } else {
+    this._drawList(ctx, W, H, safeTop || 0, safeBottom || 0);
+    /* 落款只在列表态出现：细看态底部要留给控制条 */
+    P.foot(ctx, W, L.foot.lineTop, { sealTop: L.foot.sealTop, verY: L.foot.verTop });
+  }
+};
+
+Review.prototype._head = function (ctx, W, safeTop, title) {
+  const hd = P.head(ctx, W, safeTop, { title: title, en: 'REVIEW' });
+  this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
+};
+
+Review.prototype._drawList = function (ctx, W, H, safeTop) {
+  this._head(ctx, W, safeTop, '复 盘');
+
+  ctx.save();
+  ctx.translate(0, -this.scroll);
+
+  if (!this.rows.length) {
+    ctx.font = T.serif(15, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, '尚无对局记录', W * 0.5, this.L.head.bottom + 120, 4, 'center');
+    ctx.font = T.sans(11, 400);
+    ctx.globalAlpha = 0.7;
+    UI.drawSpacedText(ctx, '终局之后 · 每一手都可回看', W * 0.5, this.L.head.bottom + 148, 2, 'center');
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    return;
+  }
+
+  for (let i = 0; i < this.rows.length; i++) {
+    const r = this.L.rows[i];
+    const rec = this.rows[i];
+    const rise = UI.rise(this.born, i);
+    ctx.save();
+    ctx.globalAlpha *= rise.a;
+    ctx.translate(0, rise.dy);
+
+    const x = PADX, w = W - PADX * 2;
+    P.cardRow(ctx, x, r.y, w, r.h, { leftBar: T.accent });
+
+    const meta = MOD.meta(rec.game) || { name: '对局' };
+    ctx.font = T.kai(20, 400);
+    ctx.fillStyle = T.ink;
+    UI.drawSpacedText(ctx, meta.name, x + 22, P.baseline(r.y + 16, 20), 2, 'left');
+
+    ctx.font = T.sans(11, 400);
+    ctx.fillStyle = T.ink2;
+    const line = (VERDICT[rec.res] || '—') + ' · ' + (rec.n | 0) + ' 手 · ' + durText(rec.dur);
+    UI.drawSpacedText(ctx, line, x + 22, P.baseline(r.y + 16 + 27 + 4, 11), 0.8, 'left');
+
+    ctx.textAlign = 'right';
+    ctx.font = T.sans(10, 400);
+    ctx.fillStyle = T.ink2;
+    ctx.fillText(stamp(rec.ts), x + w - 20, P.baseline(r.y + 16, 10));
+    ctx.font = T.serif(13, 400);
+    ctx.fillStyle = T.accent;
+    ctx.fillText(Rank.nameOf(rec.lv) + '境', x + w - 20, P.baseline(r.y + 18 + 22, 13));
+    ctx.textAlign = 'left';
+
+    this.hits.push({ type: 'row', i: i, x: x, y: r.y, w: w, h: r.h });
+    ctx.restore();
+  }
+  ctx.restore();
+};
+
+Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
+  const rec = this.rows[this.idx];
+  if (!rec) { this._back(); return; }
+  const meta = MOD.meta(rec.game) || { name: '对局' };
+  this._head(ctx, W, safeTop, meta.name);
+
+  const padX = 16;
+  const headBottom = P.headBottom(W, safeTop);
+  const infoH = 34;
+  const ctrlH = 42;
+  const ctrlGap = 12;
+  const mainBottom = H - (safeBottom || 0) - 30;
+  const mod = MOD.mod(rec.game);
+  const vb = mod && mod.vb;
+  const k = vb ? vb.h / vb.w : ((mod && mod.rows) || 8) / ((mod && mod.cols) || 8);
+  const avail = Math.max(0, mainBottom - headBottom - infoH - ctrlH - ctrlGap);
+  let bw = Math.min(W - padX * 2, avail / k);
+  bw = Math.max(140, bw);
+  const bh = bw * k;
+  const bx = (W - bw) * 0.5;
+  const by = headBottom + infoH + Math.max(0, (avail - bh) * 0.4);
+
+  if (this.engine) this.engine.draw(ctx, { x: bx, y: by, w: bw, h: bh });
+
+  /* 信息行 */
+  const total = rec.steps.length;
+  ctx.font = T.sans(12, 400);
+  ctx.fillStyle = T.ink2;
+  const info = '第 ' + (this.step + 1) + ' / ' + total + ' 手 · ' +
+    (VERDICT[rec.res] || '—') + ' · ' + Rank.nameOf(rec.lv) + '境';
+  UI.drawSpacedText(ctx, info, W * 0.5, headBottom + 20, 1, 'center');
+
+  /* 控制条：上一手 / 播放 / 下一手 */
+  const cy = by + bh + ctrlGap;
+  const bw2 = (W - padX * 2 - 20) / 3;
+  const labels = ['上一手', this.playing ? '暂停' : '播放', '下一手'];
+  for (let i = 0; i < 3; i++) {
+    const x = padX + i * (bw2 + 10);
+    UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.card);
+    UI.strokeRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.line, 1);
+    ctx.font = T.serif(13, 400);
+    ctx.fillStyle = i === 1 ? T.accent : T.ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labels[i], x + bw2 * 0.5, cy + ctrlH * 0.5 + 0.5);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    this.hits.push({ type: 'ctrl', id: i, x: x, y: cy, w: bw2, h: ctrlH, pk: 'r' + i });
+  }
+
+  /* 首末手不可再退：给一句提示，不做置灰（与控条同一口径） */
+  ctx.font = T.sans(10, 400);
+  ctx.fillStyle = T.ink2;
+  ctx.globalAlpha = 0.6;
+  UI.drawSpacedText(ctx, stamp(rec.ts) + ' · 共 ' + durText(rec.dur), W * 0.5, cy + ctrlH + 22, 1, 'center');
+  ctx.globalAlpha = 1;
+};
+
+/* ---------- 交互 ---------- */
+Review.prototype.pressAt = function (x, y) {
+  return UI.press.pick(this.hits, x, y, this.scroll || 0);
+};
+
+Review.prototype.onTap = function (x, y) {
+  const sy = y + this.scroll;
+  for (let i = 0; i < this.hits.length; i++) {
+    const h = this.hits[i];
+    const py = h.fixed ? y : sy;
+    if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
+    if (h.type === 'back') {
+      if (this.idx >= 0) this._back();
+      else this.app.back();
+      return;
+    }
+    if (h.type === 'row') { this._open(h.i); return; }
+    if (h.type === 'ctrl') {
+      if (h.id === 0) this._step(-1);
+      else if (h.id === 2) this._step(1);
+      else this._play();
+      return;
+    }
+  }
+};
+
+Review.prototype.onDrag = function (dy) {
+  if (this.idx >= 0) return;
+  this.scroll = Math.max(0, Math.min(this.L.maxScroll, this.scroll - dy));
+  this.app.invalidate();
+};
+
+module.exports = Review;

@@ -11,6 +11,7 @@ const Persona = require('../engine/persona.js');
 const Respond = require('../engine/respond.js');
 const Store = require('../core/store.js');
 const Hist = require('../core/hist.js');
+const Replay = require('../core/replay.js');
 const ShareCard = require('../core/sharecard.js');
 const GAMES = require('../core/games.js').GAMES;
 const Weave = require('../core/weave.js');
@@ -59,6 +60,7 @@ function Play(app, gameId, opts) {
   this.startedAt = Date.now(); /* 本局起算时刻：终局流水记时长用 */
   this.lastSaveMoves = -1;     /* 上次落盘的手数：悔棋靠它认出来 */
   this.freshGame = true;       /* 新局刚开，首存档不算悔棋 */
+  this.steps = [];             /* 复盘棋谱：逐手快照（紧凑格式，见 core/replay.js） */
   this.engine = null;
 
   if (!this.mod) return;
@@ -174,6 +176,8 @@ Play.prototype.makeCtx = function () {
       self.waitStop();
       /* 终局重出分享卡：棋面停在终局，小字换成胜负、手数与用时 */
       self.shareCard(result === 'win' ? '胜' : (result === 'draw' ? '和棋' : '惜败'));
+      /* 棋谱入库：与流水同一次终局写盘，访客由 Replay.push 自己判掉 */
+      self.replaySave();
       /* 终局一句：等结算卡落定后再说，不与胜败文案抢注意力（同 App 版 900ms）。
          挂 sayTimer 上，出栈时一并取消。 */
       const bye = Persona.bye(result);
@@ -203,6 +207,7 @@ Play.prototype.makeCtx = function () {
       if (kind === 'place' || kind === 'win' || kind === 'lose') Sound.play(kind);
       if (kind === 'place') self.waitStop();   /* 玩家一落子就不再陪话 */
       self.saveNow();
+      if (kind === 'place') self.replaySnap();
     },
     save: function () {
       self.saveNow();
@@ -226,6 +231,7 @@ Play.prototype.makeCtx = function () {
       self.lastSaveMoves = -1;
       self.clearSave();
       self.saveNow();
+      self.replayReset();
     },
     /* 礼数入口临时锁定（围棋数棋中）：入口置灰且点不开，同 App 版 offerLocked */
     lockOffer: function (on) {
@@ -268,6 +274,9 @@ Play.prototype.boot = function () {
   }
   this.thinking = false;
   this.tip = this.tip || ('轮到' + this.you + '落子');
+  /* 起手局面进棋谱：引擎建局时 ctx.newGame 已先清过一册（那时 engine 还没赋值），
+     这里补抓真正的空盘/开局快照 */
+  this.replayReset();
 
   /* 有上回未终了的存档：先问续弈，答「新局」才真正弃档。 */
   if (this.pending) {
@@ -330,6 +339,35 @@ Play.prototype.shareCard = function (verdict) {
     line = rank + (n > 0 ? ' · 第 ' + n + ' 手' : ' · 尚未落子');
   }
   ShareCard.make({ engine: this.engine, game: this.mod.name, line: line });
+};
+
+/* ---------- 复盘棋谱（core/replay.js） ----------
+   每落一手抓一张快照；新局、续弈各重开一册。终局连同流水一起入库。 */
+Play.prototype.replayReset = function () {
+  this.steps = [];
+  this.replaySnap();
+};
+Play.prototype.replaySnap = function () {
+  if (!this.engine || !this.engine.snapshot) return;
+  if (this.steps.length >= 500) return;      /* 长局兜底，防单局把存储写爆 */
+  try { this.steps.push(Replay.pack(this.engine.snapshot())); } catch (e) {}
+};
+Play.prototype.replaySave = function () {
+  try {
+    let n = 0;
+    try { n = this.engine && this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { n = 0; }
+    Replay.push({
+      ts: Date.now(),
+      game: this.gameId,
+      side: this.side,
+      lv: this.levelN,
+      res: this.over ? this.over.result : '',
+      why: (this.over && this.over.why) || '终局',
+      n: n,
+      dur: this.startedAt ? Math.max(0, Math.round((Date.now() - this.startedAt) / 1000)) : 0,
+      steps: this.steps.slice()
+    }, Store.active());
+  } catch (e) {}
 };
 
 /* 读存档：要带引擎快照、且已经下过手，空局不打扰 */
@@ -396,6 +434,7 @@ Play.prototype.resume = function () {
       try { this.lastSaveMoves = this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { this.lastSaveMoves = 0; }
       this.freshGame = false;
       this.shareCard('');      /* 续弈后棋面不是空盘，重出一张 */
+      this.replayReset();      /* 棋谱从续上的这一手起记 */
     }
     return ok;
   } catch (e) {

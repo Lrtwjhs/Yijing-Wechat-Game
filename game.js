@@ -11,6 +11,7 @@ const Users = require('./screens/users.js');
 const Levels = require('./screens/levels.js');
 const Sortition = require('./screens/sortition.js');
 const Play = require('./screens/play.js');
+const Review = require('./screens/replay.js');
 const Share = require('./core/share.js');
 const ShareCard = require('./core/sharecard.js');
 const Selfcheck = require('./core/selfcheck.js');
@@ -117,6 +118,16 @@ const app = {
       return;
     }
     stack.push(p);
+    dirty = true;
+  },
+  /* 复盘：从用户页的账号行进，只列该账号自己的棋谱 */
+  openReplay: function (uid) {
+    if (!uid) {
+      app.toast('访客不记棋谱');
+      return;
+    }
+    UI.press.reset();
+    stack.push(new Review(app, uid));
     dirty = true;
   },
   /* 归返大厅：保留栈底，其余全部出栈（各屏 destroy 由 Play 自行处理） */
