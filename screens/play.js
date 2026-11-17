@@ -879,7 +879,10 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   const aiKeys = b.keys || [];
   const aiCellH = 33, aiGap = 8;           /* .oai-c 两行 13 + 11，gap 4 */
   const aiBodyH = aiKeys.length ? (12 + 11 * 1.2 + 8 + aiCellH) : 0;
-  const aiGapTop = aiKeys.length ? 5 : 0;  /* .oai margin-top 5，虚线压在上缘 */
+  /* App 的 .oai margin-top 只有 5，虚线几乎贴着末行；同尺寸画到 Canvas 后
+     这条 1px 虚线更实，5px 看着像粘在行底。取 14，与虚线下方 12 的留白相当，
+     整卡上下才匀（行距 9 的两倍弱，不抢行间节奏） */
+  const aiGapTop = aiKeys.length ? 14 : 0;
   const aiGapBottom = aiKeys.length ? 12 : 14;
   const listH = b.menu.length * (rowH + rowGap) - rowGap;
   const ch = padTop + titleH + subH + listTop + listH
