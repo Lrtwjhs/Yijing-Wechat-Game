@@ -51,11 +51,7 @@ ok(!p.confirm.on(), '进页面无浮层');
 p.openForm('edit', uid);
 render(p);
 ok(!!p.form && p.form.mode === 'edit', '编辑浮层已开');
-ok(wx.kbCalls.length === 1 && wx.kbCalls[0].defaultValue === '', '改名开浮层：键盘空起（整段选中）', JSON.stringify(wx.kbCalls[0] || null));
-ok(p.form.selectAll === true, '改名带整段选中标记');
-/* 第一次输入即替换原名（等同选中后直接打字） */
-wx.kbInputs[0]({ value: '临' });
-ok(p.form.value === '临' && p.form.selectAll === false, '首键替换原名');
+ok(wx.kbCalls.length === 1 && wx.kbCalls[0].defaultValue === '一苇杭之', '改名开浮层：键盘带入原名', JSON.stringify(wx.kbCalls[0] || null));
 
 /* 键盘弹起：可视高度压缩，整卡在剩余空间重新居中 */
 const baseBox = p._formBox;

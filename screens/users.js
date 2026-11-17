@@ -282,16 +282,14 @@ Users.prototype.openForm = function (mode, uid) {
     uid: uid || '',
     value: u ? u.name : '',
     err: '',
-    caret: 0,
-    /* 改名：与 App 版 setSelectionRange(0, len) 等价——键盘从空开始，
-       第一次输入即整段替换原名；不改名时正常续打 */
-    selectAll: !!(mode === 'edit' && u && u.name)
+    caret: 0
   };
   this._bindKeyboard();
   if (wx.showKeyboard) {
     try {
       wx.showKeyboard({
-        defaultValue: this.form.selectAll ? '' : this.form.value,
+        /* 改名保留原名字，光标落在末尾，便于续改（与真机输入框一致） */
+        defaultValue: this.form.value,
         maxLength: 10,
         multiple: false,
         confirmHold: false,
@@ -310,7 +308,6 @@ Users.prototype._bindKeyboard = function () {
     wx.onKeyboardInput(function (res) {
       if (!self.form) return;
       self.form.value = String(res.value || '');
-      self.form.selectAll = false;      /* 第一次按键后就不再是「整段选中」 */
       self.form.err = '';
       self.app.invalidate();
     });
@@ -319,7 +316,6 @@ Users.prototype._bindKeyboard = function () {
     wx.onKeyboardConfirm(function (res) {
       if (!self.form) return;
       self.form.value = String(res.value || '');
-      self.form.selectAll = false;
       self.submitForm();
     });
   }
@@ -494,7 +490,7 @@ Users.prototype.onTap = function (x, y) {
     if (x >= r.input.x && x <= r.input.x + r.input.w && y >= r.input.y && y <= r.input.y + r.input.h) {
       if (wx.showKeyboard) {
         try {
-          wx.showKeyboard({ defaultValue: this.form.selectAll ? '' : this.form.value, maxLength: 10, confirmType: 'done' });
+          wx.showKeyboard({ defaultValue: this.form.value, maxLength: 10, confirmType: 'done' });
         } catch (e) {}
       }
     }

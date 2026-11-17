@@ -973,7 +973,8 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     ctx.save();
     ctx.strokeStyle = T.line;
     ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
+    /* 实测 Chrome 的 1px dashed：实 3px、空 1.5px（此前 3/3 空太大，看着像点线） */
+    ctx.setLineDash([3, 1.5]);
     ctx.beginPath();
     ctx.moveTo(cx + padX, aiTop + 0.5);
     ctx.lineTo(cx + padX + innerW, aiTop + 0.5);
