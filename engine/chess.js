@@ -934,6 +934,9 @@ const Game = (function () {
       : (level === 4 ? { maxD: 6, startD: 2, total: 1500, endMaxD: 16, endN: 10, qs: 8 }
         : { maxD: 15, startD: 2, total: 5000, endMaxD: 30, endN: 14, qs: 16 });
     var SLICE_MS = 60;
+    /* 让出一帧再续算。旧写法 setTimeout(step, 0) 每片算完立刻把下一片排进队列，
+       宏任务永不落空，触摸事件与渲染帧排不上号——长考期整屏无响应。 */
+    function yieldFrame(fn) { setTimeout(fn, 16); }
     var maxD = CFG.maxD;
     var startD = CFG.startD;
     var total = CFG.total;
@@ -1010,11 +1013,11 @@ const Game = (function () {
           } catch (e) {
             if (e !== TLE) throw e;
             if (Date.now() >= deadline) { cb(best); return; }
-            return void setTimeout(step, 0);
+            return void yieldFrame(step);
           }
           if (!passDone) {
             if (Date.now() >= deadline) { cb(best); return; }
-            return void setTimeout(step, 0);
+            return void yieldFrame(step);
           }
           /* 本遍算完，渴望窗口落空则放大重搜；重搜前必先让出 */
           if (typeof score === 'number' && (st.bv <= st.a0 || st.bv >= st.b0) && st.guard < 5) {
@@ -1022,7 +1025,7 @@ const Game = (function () {
             if (st.win > 3600) score = undefined;
             if (Date.now() >= deadline) { cb(best); return; }
             rewindow();
-            return void setTimeout(step, 0);
+            return void yieldFrame(step);
           }
           /* 本层定案 */
           var same = (st.bm === best);
@@ -1037,7 +1040,7 @@ const Game = (function () {
           if (d >= maxD || Date.now() >= deadline) { cb(best); return; }
           d++;
           st = null;
-          return void setTimeout(step, 0);
+          return void yieldFrame(step);
         }
       } catch (e) {
         cb(best);       /* 兜底：任何真异常都不许让界面永久停在"AI 思考中" */

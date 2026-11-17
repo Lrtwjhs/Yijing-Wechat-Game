@@ -550,7 +550,10 @@ const Game = (function () {
           }
         } catch (e) { ok = false; }
         if (!ok || Date.now() - t0 > cap) i = sims;   /* 出错即用已算结果收官 */
-        if (i < sims) { aiTimer = setTimeout(slice, 0); return; }
+        /* 让出一帧再续算：setTimeout(slice, 0) 会让宏任务永不落空，
+           触摸事件与渲染帧排不上号，长考期整屏无响应。模拟次数是定值，
+           多等一帧只拉长总时长（约 0.2→0.4s），不损失棋力。 */
+        if (i < sims) { aiTimer = setTimeout(slice, 16); return; }
         aiTimer = null;
         try { finish(); } catch (e2) { /* 连 done 都兜不住时也不能让界面卡死 */ }
       }

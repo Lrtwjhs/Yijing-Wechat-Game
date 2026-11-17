@@ -365,7 +365,9 @@ const Game = (function () {
     });
   }
   function nmax(bd, turn, depth, alpha, beta, opts) {
-    if (((++nodes & 1023) === 0) && (Date.now() > opts.dl || nodes > opts.nodeLimit)) throw TLE;
+    /* 每 256 个节点校一次时钟（原为 1024）。1024 粒度下单次 ab 可连跑上百毫秒
+       才回头看表，分片形同虚设；收紧后单片阻塞与分片次数回到设计预期。 */
+    if (((++nodes & 255) === 0) && (Date.now() > opts.dl || nodes > opts.nodeLimit)) throw TLE;
     var alpha0 = alpha, key = null, ent = null;
     if (opts.tt) {
       key = zhash(bd, turn);
@@ -486,6 +488,9 @@ const Game = (function () {
     /* 层内分片：与象棋/国象同思路。旧写法同步算完一整层（单片冻结 550~700ms），
        现改为每片算到 SLICE_MS 就主动让出主线程，一层凑跨多片算完，深度不变。 */
     var SLICE_MS = 60;
+    /* 让出一帧再续算。旧写法 setTimeout(step, 0) 每片算完立刻把下一片排进队列，
+       宏任务永不落空，触摸事件与渲染帧排不上号——长考期整屏无响应。 */
+    function yieldFrame(fn) { setTimeout(fn, 16); }
     var deadlineTotal = Date.now() + total;
     var base = {
       mob: em > 26 ? (level >= 5 ? 12 : 10) : 4,
@@ -547,11 +552,11 @@ const Game = (function () {
           } catch (e) {
             if (e !== TLE) throw e;                              /* 真异常交给外层兜底 */
             if (Date.now() >= deadlineTotal) { cb(best); return; }
-            return void setTimeout(step, 0);                     /* 仅本片到期：下一片接着算 */
+            return void yieldFrame(step);                     /* 仅本片到期：下一片接着算 */
           }
           if (!passDone) {
             if (Date.now() >= deadlineTotal) { cb(best); return; }
-            return void setTimeout(step, 0);
+            return void yieldFrame(step);
           }
           /* 本层定案：同一着法连坐两遍、分值稳定，即认定已定案，提前收手 */
           if (st.bm === prevB && Math.abs(st.bv - prevV) <= 4 && d >= stopD) { cb(st.bm); return; }
@@ -561,7 +566,7 @@ const Game = (function () {
           if (next > maxD || Date.now() >= deadlineTotal) { cb(best); return; }
           d = next;
           st = null;                                             /* 下一层重建并重新定序 */
-          return void setTimeout(step, 0);
+          return void yieldFrame(step);
         }
       } catch (e) {
         cb(best);       /* 兜底：任何真异常都不许让界面永久停在"AI 思考中" */
