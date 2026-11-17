@@ -870,7 +870,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   const cw = Math.min(W * 0.84, 340);
   const padTop = 24, padX = 18, padBottom = 18;
   const titleH = 19 * 1.4;
-  const subH = 7 + 12 * 1.4;
+  const subH = 10 + 12.5 * 1.95;
   const rowH = 48, rowGap = 9;
   const btnH = 42;
   const listTop = 16;
@@ -894,11 +894,12 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   ctx.textAlign = 'center';
   ctx.font = T.serif(19, 700);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, b.title || '策 略', W * 0.5, cy + padTop + titleH * 0.72, 5, 'center');
+  /* 标题与副题同删除弹窗一套：19/700 字距 1.5、12.5/400 字距 0.5 */
+  UI.drawSpacedText(ctx, b.title || '策 略', W * 0.5, cy + padTop + titleH * 0.72, 1.5, 'center');
 
-  ctx.font = T.sans(12, 400);
+  ctx.font = T.serif(12.5, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, b.msg || '', W * 0.5, cy + padTop + titleH + subH * 0.72, 1, 'center');
+  UI.drawSpacedText(ctx, b.msg || '', W * 0.5, cy + padTop + titleH + subH * 0.72, 0.5, 'center');
 
   this.menuRects = [];
   let my = cy + padTop + titleH + subH + listTop;
