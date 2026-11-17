@@ -146,7 +146,7 @@ const vRank = Rank.nameOf(saved[0].lv).charAt(0);
 const vB = lastOf(vWord), vR = lastOf(vRank), vS = lastOf('第'), vT = lastOf('秒');
 ok(!!vB && !!vR && vB.y === vR.y, '胜负与境界同一行');
 ok(!!vS && !!vT && Math.abs(vS.y - vT.y) < 1, '手数与用时同一行', vS && (vS.y + ' / ' + (vT && vT.y)));
-ok(!!vB && !!vS && vS.y > vB.y + 10, '两行分开且行距足够', vB && (vB.y + ' / ' + vS.y));
+ok(!!vB && !!vS && vS.y - vB.y >= 24, '两行行距 ≥24（不糊在一起）', vB && (vB.y + ' / ' + vS.y));
 ok(!!vB && !!vR && vB.c !== vR.c, '胜负与境界颜色不同', vB && (vB.c + ' / ' + vR.c));
 ok(!!vB && vB.c === String(T.jade), '胜用主题青绿', vB && vB.c);
 ok(!!vS && !!vT && vS.c !== vT.c, '手数与用时颜色不同', vS && (vS.c + ' / ' + vT.c));

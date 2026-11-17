@@ -305,7 +305,7 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
 
   const padX = 16;
   const headBottom = P.headBottom(W, safeTop);
-  const infoH = 56;          /* 信息带：两行字上下各留 9.4，光学居中 */
+  const infoH = 60;          /* 信息带：两行行距 26，上下各留 8.4，光学居中 */
   const infoGap = 10;        /* 信息带 → 棋面 */
   const spdGap = 12;         /* 棋面 → 倍速条 */
   const ctrlGap = 8;         /* 倍速条 → 控制条 */
@@ -326,10 +326,10 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const bh = bw * k;
   const blockH = infoH + infoGap + bh + spdGap + SPD_H + ctrlGap + ctrlH;
   const top = regionTop + Math.max(0, (regionBottom - regionTop - blockH) * 0.5);
-  /* 两条基线的落点：上行 18px（墨高约 15.8）、下行 12px（墨高约 13.4），
-     整组墨高 37.2；带高 56，余量 18.8 均分 → 上边 9.4、下边 9.4 */
-  const infoTop = top + 25;
-  const infoBase2 = top + 45;
+  /* 两条基线相隔 26：上行 18px 字底到下行 12px 字顶留出约 13px 空白，
+     不再糊成一团；整组墨高 43.3、带高 60，上下各留 8.4 光学居中 */
+  const infoTop = top + 24;
+  const infoBase2 = top + 50;
   const bx = (W - bw) * 0.5;
   const by = top + infoH + infoGap;
 
@@ -342,7 +342,7 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const vWord = VERDICT[rec.res] || '—';
   const vColor = rec.res === 'win' ? T.jade : (rec.res === 'draw' ? T.gold : T.accent);
   /* 字号按 Material 的三级层次取：主信息 18（Title）、次信息 13（Subtitle）、
-     辅助信息 12（Label）；行距 20、字距 0.5/1.5，整组左右居中 */
+     辅助信息 12（Label）；行距 26、字距 0.5/1.5，整组左右居中 */
   segs(ctx, [
     { t: vWord, f: T.serif(18, 600), c: vColor, g: 0.5 },
     { t: '·', f: T.serif(12, 400), c: T.ink2, g: 0, sp: 8 },
