@@ -118,6 +118,33 @@ ok(p.offerLeft.draw === 2, '可点时扣一次', String(p.offerLeft.draw));
 ok(p.offerLast.draw > 0, '记下发起时刻');
 ok(!p.offerTick || p.offerTick.dead, '关窗后停刷新');
 
+/* 面板开着时终局：下一拍先重算置灰、抹掉候时，再停刷新 */
+const t = new Play(app, 'gomoku', { side: 'black', levelN: 3 });
+render(t);
+t.offerLast.draw = Date.now();
+t.openMore();
+render(t);
+const di4 = t.askBox.keys.indexOf('draw');
+ok(/候 \d+ 秒/.test(t.askBox.menu[di4].extra), '开着面板时冷却读数在', t.askBox.menu[di4].extra);
+const liveTick = t.offerTick;
+ok(!!liveTick, '开局面板起每秒刷新');
+t.ctx.gameOver('你胜', '连五', 'win');
+liveTick.fn();
+ok(t.askBox.menu.every(function (m) { return m.on === false; }), '开着面板终局：各行当场置灰');
+ok(t.askBox.menu[di4].extra.indexOf('候') < 0, '开着面板终局：抹掉候时', t.askBox.menu[di4].extra);
+ok(liveTick.dead, '开着面板终局：这一拍后停刷新');
+t.destroy();
+
+/* 礼数议定终局：不能再把已结束的局写回存档（App 版 if(!gameFinished) scheduleSave） */
+const u = new Play(app, 'gomoku', { side: 'black', levelN: 3 });
+render(u);
+u.saveNow();
+const ukey = u.saveKey();
+u.engine.offer = function () { u.ctx.gameOver('你胜', '连五', 'win'); return 'accepted'; };
+u.doOffer('resign');
+ok(wx.getStorageSync(ukey) === '', '礼数终局后不写回存档');
+u.destroy();
+
 /* 终局：面板可开但不起刷新，行全灰 */
 p.ctx.gameOver('你胜', '连五', 'win');
 p.openMore();

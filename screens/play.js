@@ -1622,7 +1622,9 @@ Play.prototype.doOffer = function (kind) {
     const qa = Persona.reply(kind, true);
     if (qa) this.speak(qa);
   }
-  this.saveNow();
+  /* 同 App 版 `if (!gameFinished) scheduleSave()`：这手礼数若直接议定终局，
+     存档已随终局清掉，不能再把结束的局写回去 */
+  if (!this.over) this.saveNow();
   this.app.invalidate();
 };
 
@@ -1650,9 +1652,12 @@ Play.prototype.startOfferTick = function () {
   this.stopOfferTick();
   if (this.over) return;                      /* 终局后仅展示，不必刷新 */
   this.offerTick = setInterval(function () {
-    if (!self.askBox || !self.askBox.menu || self.over) { self.stopOfferTick(); return; }
+    if (!self.askBox || !self.askBox.menu) { self.stopOfferTick(); return; }
+    /* 终局那拍也要先重算一遍再停：面板开着时落子终局，
+       各行须当场置灰、抹掉「候 x 秒」（同 App 版先 refreshOffers 再 stopOfferTick） */
     self.refreshOfferMenu();
     self.app.invalidate();
+    if (self.over) self.stopOfferTick();
   }, 1000);
 };
 
