@@ -890,14 +890,19 @@ Play.prototype.drawSheet = function (ctx, W, H) {
      宽 min(84vw,340)、圆角 20、内边距 24/18/18 */
   const cw = Math.min(W * 0.84, 340);
   const padTop = 24, padX = 18, padBottom = 18;
-  const titleH = 19 * 1.2;                 /* .ot 19/700 字距 5 */
-  const subH = 7 + 12 * 1.4;               /* .osub margin-top 7，12px 字距 1 */
-  const rowH = 46, rowGap = 9;             /* .orow 内边距 13×2 + 16px 字行 */
-  const btnH = 41;                         /* .cbtn2 内边距 12 + 14px 字行 */
+  /* 行盒按浏览器的 line-height:normal 取 1.4（.ot/.orow/.oai 都未另设行高） */
+  const LH = 1.4;
+  const titleH = 19 * LH;                  /* .ot 19/700 字距 5 */
+  const subH = 7 + 12 * LH;                /* .osub margin-top 7，12px 字距 1 */
+  const rowH = 13 * 2 + 2 + 12 * LH + 4;   /* 内边距 13×2 + 边 1×2 + .oc 行盒 12×1.4 + 胶囊上下 2+2 */
+  const rowGap = 9;
+  const btnH = 12 * 2 + 2 + 14 * LH;       /* .cbtn2 内边距 12×2 + 边 1×2 + 14px 行盒 */
   const listTop = 16;                      /* .olist margin-top 16、gap 9 */
   const aiKeys = b.keys || [];
-  const aiCellH = 33, aiGap = 8;           /* .oai-c 两行 13 + 11，gap 4 */
-  const aiBodyH = aiKeys.length ? (12 + 11 * 1.2 + 8 + aiCellH) : 0;
+  const aiHeadH = 11 * LH;                 /* .oai-h 11px 行盒 */
+  const aiCellH = 13 * LH + 4 + 11 * LH;   /* .oai-c 两行 13/11，gap 4 */
+  const aiGap = 8;                         /* .oai-g margin-top 8 */
+  const aiBodyH = aiKeys.length ? (12 + aiHeadH + aiGap + aiCellH) : 0;
   /* App 的 .oai margin-top 只有 5，虚线几乎贴着末行；同尺寸画到 Canvas 后
      这条 1px 虚线更实，5px 看着像粘在行底。取 14，与虚线下方 12 的留白相当，
      整卡上下才匀（行距 9 的两倍弱，不抢行间节奏） */
@@ -957,7 +962,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     if (it.extra) {
       ctx.font = T.serif(12, 400);
       const tw = UI.measureSpaced(ctx, it.extra, 0);
-      const pw = Math.max(46, tw + 16), ph = 18;
+      const pw = Math.max(46, tw + 16), ph = 12 * LH + 4;
       const px = edge - pw, py = r.y + (rowH - ph) * 0.5;
       UI.fillRoundRect(ctx, px, py, pw, ph, 99, T.accentSoft);
       UI.strokeRoundRect(ctx, px, py, pw, ph, 99, T.accentLine, 1);
@@ -1006,7 +1011,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     ctx.stroke();
     ctx.restore();
 
-    const headBase = aiTop + 12 + (11 * 1.2 - 11) * 0.5 + 11 * 0.86;
+    const headBase = aiTop + 12 + (aiHeadH - 11) * 0.5 + 11 * 0.86;
     ctx.textAlign = 'center';
     ctx.font = T.serif(11, 400);
     ctx.fillStyle = T.ink2;
@@ -1026,7 +1031,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     ctx.stroke();
 
     const cellW = (innerW - aiGap * (aiKeys.length - 1)) / aiKeys.length;
-    const cellY = aiTop + 12 + 11 * 1.2 + 8;
+    const cellY = aiTop + 12 + aiHeadH + aiGap;
     for (let i = 0; i < aiKeys.length; i++) {
       const k = aiKeys[i];
       const def = OFFER_DEFS.filter(function (d) { return d.k === k; })[0] || { n: k };
@@ -1034,11 +1039,11 @@ Play.prototype.drawSheet = function (ctx, W, H) {
       ctx.textAlign = 'center';
       ctx.font = T.serif(13, 700);
       ctx.fillStyle = T.ink;
-      UI.drawSpacedText(ctx, def.n, x + cellW * 0.5, cellY + 12.5, 2, 'center');
+      UI.drawSpacedText(ctx, def.n, x + cellW * 0.5, cellY + 13.8, 2, 'center');
       ctx.font = T.sans(11, 400);
       ctx.fillStyle = T.ink2;
       UI.drawSpacedText(ctx, '余 ' + Math.max(0, this.aiOfferLeft[k] | 0),
-        x + cellW * 0.5, cellY + 29, 0.5, 'center');
+        x + cellW * 0.5, cellY + 33.9, 0.5, 'center');
     }
     ctx.textAlign = 'left';
   }
@@ -1049,7 +1054,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   ctx.textAlign = 'center';
   ctx.font = T.sans(14, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, b.cancelText || '收 起', cx + cw * 0.5, btnY + 25, 2, 'center');
+  UI.drawSpacedText(ctx, b.cancelText || '收 起', cx + cw * 0.5, btnY + 27, 2, 'center');
   ctx.textAlign = 'left';
   ctx.restore();          /* 对应 drawSheet 开头的 save（入场淡入/上浮） */
 };
