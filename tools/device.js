@@ -161,6 +161,73 @@ const a = process.argv.slice(3);
       if (!marks.length) console.log('  全程无变化（容差 ' + tol + '）');
       break;
     }
+    /* 点一下，然后连拍直到指定区域真的变了，报出耗时。
+       用来量「AI 长考时界面还灵不灵」：先取基准帧再点，所以测到的是
+       点击之后的第一次重绘，而不是点击前就有的动画。
+       区域默认整屏去掉状态栏（时钟每分钟跳一次，会把静止画面判成在动）。 */
+    case 'rtap': {
+      const { loadImage, createCanvas } = require(path.join(__dirname, '..', 'tests', 'node_modules', '@napi-rs', 'canvas'));
+      const x = +a[0], y = +a[1], ms = a[2] ? +a[2] : 12000;
+      const s = scale();
+      const full = a.length < 7;
+      const reg = full ? [0, 0, 0, 0] : [+a[3], +a[4], +a[5], +a[6]];
+      async function sig() {
+        const img = await loadImage(screenshot());
+        const cv = createCanvas(img.width, img.height);
+        const g = cv.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const r = full
+          ? [0, Math.round(40 * s), img.width, img.height]
+          : [Math.round(reg[0] * s), Math.round(reg[1] * s),
+             Math.round((reg[2] - reg[0]) * s), Math.round((reg[3] - reg[1]) * s)];
+        const d = g.getImageData(r[0], r[1], Math.max(1, r[2]), Math.max(1, r[3])).data;
+        let h = 2166136261;
+        for (let i = 0; i < d.length; i += 4 * 7) { h ^= d[i]; h = (h * 16777619) >>> 0; }
+        return h;
+      }
+      const base = await sig();
+      const t0 = Date.now();
+      sh('input tap ' + Math.round(x * s) + ' ' + Math.round(y * s));
+      let n = 0;
+      while (Date.now() - t0 < ms) {
+        n++;
+        const h = await sig();
+        const t = Date.now() - t0;
+        if (h !== base) { console.log('点击后第 ' + n + ' 帧变化，响应 ' + t + 'ms'); return; }
+      }
+      console.log('超时 ' + ms + 'ms 画面无变化（采样 ' + n + ' 帧）');
+      process.exitCode = 2;
+      break;
+    }
+    /* 只盯着一块区域看它什么时候变，不点击。用来量「AI 想多久」——
+       与 rtap 配对：先量出思考窗口多长，再在窗口内点一下看界面还灵不灵。 */
+    case 'watch': {
+      const { loadImage, createCanvas } = require(path.join(__dirname, '..', 'tests', 'node_modules', '@napi-rs', 'canvas'));
+      const s = scale();
+      const reg = [+a[0], +a[1], +a[2], +a[3]];
+      const ms = a[4] ? +a[4] : 12000;
+      async function wh() {
+        const img = await loadImage(screenshot());
+        const cv = createCanvas(img.width, img.height);
+        const g = cv.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(Math.round(reg[0] * s), Math.round(reg[1] * s),
+          Math.round((reg[2] - reg[0]) * s), Math.round((reg[3] - reg[1]) * s)).data;
+        let h = 2166136261;
+        for (let i = 0; i < d.length; i += 4 * 5) { h ^= d[i]; h = (h * 16777619) >>> 0; }
+        return h;
+      }
+      const t0 = Date.now();
+      const base = await wh();
+      let n = 0;
+      while (Date.now() - t0 < ms) {
+        n++;
+        if (await wh() !== base) { console.log('区域在 ' + (Date.now() - t0) + 'ms 后有变化（采样 ' + n + ' 帧）'); return; }
+      }
+      console.log('超时 ' + ms + 'ms 无变化');
+      process.exitCode = 2;
+      break;
+    }
     case 'shot': {
       fs.mkdirSync(OUT, { recursive: true });
       const f = path.join(OUT, (a[0] || 'shot') + '.png');

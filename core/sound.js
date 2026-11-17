@@ -84,6 +84,12 @@ function toggleWith(app) {
 module.exports = {
   play: play,
   isMuted: function () { return muted; },
+  /* 真机自检要看音频上下文是否真的起来了：'running' 才算有声音的通道，
+     'suspended' 是被系统挂起、'none' 是根本没建成、'muted' 是用户关了 */
+  state: function () {
+    if (muted) return 'muted';
+    return ac ? (ac.state || 'running') : 'none';
+  },
   toggle: toggle,
   toggleWith: toggleWith
 };
