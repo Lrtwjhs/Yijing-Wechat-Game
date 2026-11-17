@@ -71,7 +71,7 @@ yijing-wechat/
 ├── adapt/                  旧版页面适配层
 ├── legacy/                 v0.1.0 小程序结构存档，不参与打包
 ├── tests/                  离屏渲染校验（@napi-rs/canvas + mock wx），不参与打包
-│   ├── run-all.js          一把跑完（npm test，33 个脚本 / 701 项）
+│   ├── run-all.js          一把跑完（npm test，34 个脚本 / 718 项）
 │   ├── harness.js          mock wx、2 倍画布、断言计数
 │   ├── scenes.js           45 屏场景清单（排版断言与像素基线共用一份）
 │   ├── probe.js           字框探针：给 fillText 打桩，记录每个字的实际框
@@ -131,7 +131,7 @@ node tools/dev.js quit      # 关闭 IDE
 
 | 项 | 结果 |
 |---|---|
-| 校验总计 | **701 项全过**（33 个脚本，`npm test` 一把跑完约 50 秒；单个也可 `node tests/xxx.js`） |
+| 校验总计 | **718 项全过**（34 个脚本，`npm test` 一把跑完约 59 秒；单个也可 `node tests/xxx.js`） |
 | 快测（改完界面先跑这个） | `npm run fast` 约 3 秒：排版不变量 + 字体回落 + 胶囊避让 |
 | 排版不变量 | 45 屏逐字取框（4194 个），自动断言无叠字、无出界、不撞胶囊；探针自带反向自证（故意叠字必报、22px 正常行距不误报） |
 | 像素基线 | `npm run snap` 约 1.5 秒：45 屏 × 84 格逐格哈希，1px 位移即报并标出差异格；确认改动无误后 `npm run snap:base` 收基线 |
