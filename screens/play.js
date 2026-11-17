@@ -936,14 +936,16 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     let edge = r.x + r.w - 15;
     if (it.extra) {
       ctx.font = T.serif(12, 400);
-      const tw = UI.measureSpaced(ctx, it.extra, 1);
+      const tw = UI.measureSpaced(ctx, it.extra, 0);
       const pw = Math.max(46, tw + 16), ph = 18;
       const px = edge - pw, py = r.y + (rowH - ph) * 0.5;
       UI.fillRoundRect(ctx, px, py, pw, ph, 99, T.accentSoft);
       UI.strokeRoundRect(ctx, px, py, pw, ph, 99, T.accentLine, 1);
       ctx.fillStyle = T.accent;
       ctx.textAlign = 'center';
-      UI.drawSpacedText(ctx, it.extra, px + pw * 0.5, py + ph * 0.5 + 5, 1, 'center');
+      /* App 版 .oc 未设 letter-spacing（默认 0）：「余 3 · 候 27 秒」中间的
+         空格与间隔点本身已有留白，再加字距会把点两侧撑得很空 */
+      UI.drawSpacedText(ctx, it.extra, px + pw * 0.5, py + ph * 0.5 + 5, 0, 'center');
       edge = px - 12;
     }
     /* 说明：.od1 margin-left auto，贴右并省略；左侧与名称之间留 12 */
