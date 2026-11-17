@@ -285,24 +285,29 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
 
   const padX = 16;
   const headBottom = P.headBottom(W, safeTop);
-  const infoH = 34;
-  const ctrlH = 42;
-  const ctrlGap = 10;
-  const spdGap = 10;
-  /* 底部通用落款（诗句 + 作者印 + 版本行）在细看页也要有，
-     控制条与棋盘都给它让出位置：mainBottom 停在落款线上方 12 */
+  const infoH = 26;          /* 信息行占位，基线在块顶 +18 */
+  const infoGap = 12;        /* 信息行 → 棋面 */
+  const spdGap = 12;         /* 棋面 → 倍速条 */
+  const ctrlGap = 8;         /* 倍速条 → 控制条 */
+  const ctrlH = 44;
+  /* 底部通用落款（诗句 + 作者印 + 版本行）在细看页也要有 */
   const foot = P.footPin(0, H, safeBottom || 0, {});
-  const mainBottom = foot.lineTop - 12;
+  const regionTop = headBottom + 2;
+  const regionBottom = foot.lineTop - 16;
   const mod = MOD.mod(rec.game);
   const vb = mod && mod.vb;
   const k = vb ? vb.h / vb.w : ((mod && mod.rows) || 8) / ((mod && mod.cols) || 8);
-  /* 竖向：信息行 → 棋面 → 倍速条 → 控制条 */
-  const avail = Math.max(0, mainBottom - headBottom - infoH - SPD_H - ctrlH - spdGap - ctrlGap);
-  let bw = Math.min(W - padX * 2, avail / k);
+  /* 棋面按宽度撑满，剩下的竖向余量让「信息行 + 棋面 + 倍速条 + 控制条」
+     整块在页头与落款之间居中；先前信息行贴页头、控制条贴落款，两头留白
+     一大一小，看着就散 */
+  const roomH = Math.max(0, regionBottom - regionTop - infoH - infoGap - SPD_H - spdGap - ctrlGap - ctrlH);
+  let bw = Math.min(W - padX * 2, roomH / k);
   bw = Math.max(140, bw);
   const bh = bw * k;
+  const blockH = infoH + infoGap + bh + spdGap + SPD_H + ctrlGap + ctrlH;
+  const top = regionTop + Math.max(0, (regionBottom - regionTop - blockH) * 0.5);
   const bx = (W - bw) * 0.5;
-  const by = headBottom + infoH + Math.max(0, (avail - bh) * 0.4);
+  const by = top + infoH + infoGap;
 
   if (this.engine) this.engine.draw(ctx, { x: bx, y: by, w: bw, h: bh });
 
@@ -314,7 +319,7 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const info = '第 ' + (this.step + 1) + ' / ' + total + ' 手 · ' +
     (VERDICT[rec.res] || '—') + ' · ' + Rank.nameOf(rec.lv) + '境' +
     (rec.dur ? ' · ' + durText(rec.dur) : '');
-  UI.drawSpacedText(ctx, info, W * 0.5, headBottom + 20, 1, 'center');
+  UI.drawSpacedText(ctx, info, W * 0.5, top + 18, 1, 'center');
 
   /* 倍速条：八档一行，选中档实心朱边、其余描边 */
   const sy = by + bh + spdGap;

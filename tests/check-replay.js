@@ -154,6 +154,17 @@ ok(rv.playing && !!rv.timer, '播放起计时');
 rv._setSpeed(5);
 ok(rv.playing && !!rv.timer, '播放中改倍速不打断播放', rv.speed);
 rv._stop();
+
+/* ---- 四·补二、小屏（320×568）不挤爆 ---- */
+const small = createCanvas(640, 1136);
+const sctx = small.getContext('2d');
+sctx.setTransform(2, 0, 0, 2, 0, 0);
+const spr = Probe.attach(sctx, { dpr: 2 });
+rv.draw(sctx, 320, 568, 20, 0);
+spr.detach();
+const sare = Probe.outside(spr.list, 320, 568, 0, 568, 0.5);
+ok(sare.length === 0, '320×568 下文字不出界', sare.length ? sare.map(function (b) { return b.text; }).join('/') : '');
+ok(rv.hits.filter(function (h) { return h.type === 'spd'; }).length === 8, '小屏倍速条仍是 8 档');
 rv.destroy();
 
 /* ---- 五、国际象棋：快照里是 AI 回合，回放不能让它自动走一手 ---- */
