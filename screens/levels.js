@@ -7,6 +7,7 @@ const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const Store = require('../core/store.js');
 const Sound = require('../core/sound.js');
+const Persona = require('../engine/persona.js');
 const Games = require('../core/games.js');
 const Weave = require('../core/weave.js');
 
@@ -70,7 +71,7 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   const meta = Games.meta(this.gameId) || { name: '对局', en: '' };
   const hd = P.head(ctx, W, safeTop || 0, {
     title: meta.name, en: meta.en,
-    btns: [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }]
+    btns: [{ type: 'persona', on: Persona.isOn() }, { type: 'snd', off: Sound.isMuted() }]
   });
   this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
   for (let i = 0; i < hd.btns.length; i++) {

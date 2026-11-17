@@ -7,6 +7,7 @@ const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const Store = require('../core/store.js');
 const Sound = require('../core/sound.js');
+const Persona = require('../engine/persona.js');
 const Confirm = require('../core/confirm.js');
 const Weave = require('../core/weave.js');
 
@@ -103,7 +104,7 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   /* 页头固定不随列表滚动 */
   const meta = this._meta();
   /* 右侧三键与 App 版 DOM 同序：真人化 → 音效 → 管理（最靠右） */
-  const headBtns = [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }];
+  const headBtns = [{ type: 'persona', on: Persona.isOn() }, { type: 'snd', off: Sound.isMuted() }];
   if (Store.list().length) headBtns.push({ type: 'manage', on: this.managing });
   const hd = P.head(ctx, W, safeTop || 0, { title: meta.name, en: meta.en, btns: headBtns });
   this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
@@ -358,7 +359,7 @@ Users.prototype.submitForm = function () {
   const newName = r.name;
   this.closeForm();
   this.confirm.open({
-    title: '改 换 名 号',
+    title: '改 名',
     msg: '「' + oldName + '」将改作「' + newName + '」，战绩、存档与对局记录一并随行。',
     okText: '确认改名',
     cancelText: '取消',
@@ -395,7 +396,7 @@ Users.prototype._drawForm = function (ctx, W, H) {
   /* 标题：.ut 的 20px/700、字距 5。基线按「盒顶 26 + 行高 24 内偏 22」落位 */
   ctx.font = T.serif(20, 700);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '改 换 名 号', cx + cw * 0.5, cy + 48, 5, 'center');
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '改 名', cx + cw * 0.5, cy + 48, 5, 'center');
 
   /* 副标题：.us 的 margin-top 9 是盒间距，换算成基线在 cy+71（原写 55 会压住标题） */
   ctx.font = T.sans(12, 400);
@@ -505,10 +506,12 @@ Users.prototype._confirmDelete = function (uid) {
   if (!u) return;
   const self = this;
   this.confirm.open({
-    title: '删 除 用 户',
+    title: '删 除 账 户',
     msg: '「' + Store.short(u.name) + '」的战绩、存档与对局记录将一并清除，不可恢复。',
     okText: '删除',
     cancelText: '取消',
+    primary: true,
+    danger: true,
     onOk: function () {
       Store.remove(uid);
       self.app.invalidate();

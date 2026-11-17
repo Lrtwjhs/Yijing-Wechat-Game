@@ -28,12 +28,12 @@ function wrapLines(ctx, text, maxW) {
 }
 
 function Confirm() {
-  this.box = null;      /* { title, msg, okText, cancelText, primary, onOk, onCancel } */
+  this.box = null;      /* { title, msg, okText, cancelText, primary, danger, onOk, onCancel } */
   this.rOk = null;
   this.rNo = null;
 }
 
-/* opt：title / msg / okText / cancelText（传 null 为单键）/ primary / onOk / onCancel */
+/* opt：title / msg / okText / cancelText（传 null 为单键）/ primary / danger / onOk / onCancel */
 Confirm.prototype.open = function (opt) {
   this.box = {
     title: opt.title || '请确认',
@@ -41,6 +41,7 @@ Confirm.prototype.open = function (opt) {
     okText: opt.okText || '确定',
     cancelText: opt.cancelText === undefined ? '取消' : opt.cancelText,
     primary: !!opt.primary,
+    danger: !!opt.danger,      /* 破坏性操作：主键改纸底朱字（删除账户） */
     onOk: opt.onOk,
     onCancel: opt.onCancel
   };
@@ -127,14 +128,22 @@ Confirm.prototype.draw = function (ctx, W, H) {
     const ox = single ? lx : rx;
     const ow = single ? innerW : bw;
     this.rOk = { x: ox, y: btnY, w: ow, h: btnH };
-    UI.fillRoundRect(ctx, ox, btnY, ow, btnH, 13, T.jade);
     ctx.font = T.serif(14, 400);
-    ctx.fillStyle = T.jadeInk;
+    if (b.danger) {
+      /* 删除这类破坏性主键：纸底 + 朱色描边与朱字，不抢眼但明确 */
+      UI.fillRoundRect(ctx, ox, btnY, ow, btnH, 13, T.paper);
+      UI.strokeRoundRect(ctx, ox, btnY, ow, btnH, 13, T.accentLine, 1);
+      ctx.fillStyle = T.accent;
+    } else {
+      UI.fillRoundRect(ctx, ox, btnY, ow, btnH, 13, T.jade);
+      ctx.fillStyle = T.jadeInk;
+    }
     UI.drawSpacedText(ctx, b.okText || '确定', ox + ow * 0.5, btnY + 28, 2, 'center');
   } else {
-    UI.strokeRoundRect(ctx, rx, btnY, bw, btnH, 13, T.line, 1);
+    /* 非主键位也可能是破坏性操作（删除）：描边与字都转朱色 */
+    UI.strokeRoundRect(ctx, rx, btnY, bw, btnH, 13, b.danger ? T.accentLine : T.line, 1);
     ctx.font = T.serif(14, 400);
-    ctx.fillStyle = T.ink2;
+    ctx.fillStyle = b.danger ? T.accent : T.ink2;
     UI.drawSpacedText(ctx, b.okText || '确定', rx + bw * 0.5, btnY + 28, 2, 'center');
   }
   ctx.textAlign = 'left';

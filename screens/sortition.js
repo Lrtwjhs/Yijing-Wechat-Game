@@ -8,6 +8,7 @@ const P = require('../core/page.js');
 const Store = require('../core/store.js');
 const Games = require('../core/games.js');
 const Sound = require('../core/sound.js');
+const Persona = require('../engine/persona.js');
 const Confirm = require('../core/confirm.js');
 const Weave = require('../core/weave.js');
 
@@ -63,7 +64,7 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   const hd = P.head(ctx, W, safeTop || 0, {
     title: meta.name,
     pill: LEVEL_NAMES[this.levelN - 1] + '境',
-    btns: [{ type: 'persona' }, { type: 'snd', off: Sound.isMuted() }]
+    btns: [{ type: 'persona', on: Persona.isOn() }, { type: 'snd', off: Sound.isMuted() }]
   });
   this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
   for (let i = 0; i < hd.btns.length; i++) {
