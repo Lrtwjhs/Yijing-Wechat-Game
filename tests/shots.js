@@ -19,6 +19,7 @@ global.wx = {
 
 const Store = require(path.join(ROOT, 'core/store.js'));
 const Confirm = require(path.join(ROOT, 'core/confirm.js'));
+const P = require(path.join(ROOT, 'core/page.js'));
 const Home = require(path.join(ROOT, 'screens/home.js'));
 const Users = require(path.join(ROOT, 'screens/users.js'));
 const Levels = require(path.join(ROOT, 'screens/levels.js'));
@@ -104,6 +105,29 @@ shot('07_form_err', usersForm('edit', '名字最长 7 字'));
 shot('08_confirm', confirmBox);
 shot('09_form_sim', usersForm('create'), 0.5);
 shot('10_confirm_sim', confirmBox, 0.5);
+
+/* 带胶囊：注入真机实测几何（取最宽的一款 96×33），红框标出胶囊占位。
+   胶囊由微信原生绘制，图里只画一个示意框，用来核对按钮带是否真的让开了。 */
+function menuOn() {
+  P.setMenu({ left: W - 9 - 96, right: W - 9, top: 48, bottom: 81, width: 96, height: 33 });
+}
+function menuMark(g) {
+  g.save();
+  g.fillStyle = 'rgba(214,58,58,.18)';
+  g.fillRect(W - 9 - 96, 48, 96, 33);
+  g.strokeStyle = 'rgba(214,58,58,.8)';
+  g.lineWidth = 1;
+  g.setLineDash([4, 3]);
+  g.strokeRect(W - 9 - 96 + 0.5, 48 + 0.5, 95, 32);
+  g.restore();
+}
+
+menuOn();
+shot('11_menu_users', function (g) { new Users(app, 'gomoku').draw(g, W, H, 44, 34); menuMark(g); });
+shot('12_menu_levels', function (g) { new Levels(app, 'gomoku').draw(g, W, H, 44, 34); menuMark(g); });
+shot('13_menu_side', function (g) { new Sortition(app, 'gomoku', 4).draw(g, W, H, 44, 34); menuMark(g); });
+shot('14_menu_play', function (g) { top().draw(g, W, H, 44, 34); menuMark(g); });
+P.setMenu(null);
 
 (async function () {
   const ims = [];

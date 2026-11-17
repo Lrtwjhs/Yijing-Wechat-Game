@@ -387,8 +387,7 @@ Play.prototype.resume = function () {
 Play.prototype.layout = function (W, H, safeTop, safeBottom) {
   const padX = 16;
   const headTop = (safeTop || 0) + 12;
-  const headH = 38;
-  const headBottom = headTop + headH + 12;
+  const headBottom = P.headBottom(W, safeTop || 0);
   const mainBottom = H - (safeBottom || 0) - 26;
 
   /* 棋盘高宽比取引擎声明的逻辑画布（vb），没有则退回落子格数比。

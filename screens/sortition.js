@@ -14,7 +14,6 @@ const Weave = require('../core/weave.js');
 const PADX = 18;
 const ROW_H = 92;
 const ROW_GAP = 12;
-const HEAD_H = 62;
 
 const LEVEL_NAMES = ['入微', '求索', '登临', '观游', '大乘'];
 
@@ -33,7 +32,7 @@ Sortition.prototype.animating = function () {
 };
 
 Sortition.prototype.layout = function (W, H, safeTop, safeBottom) {
-  const headBottom = (safeTop || 0) + HEAD_H;
+  const headBottom = P.headBottom(W, safeTop || 0);
   const heroH = 24 + 33 + 12 + 17.5 + 26;
   const whoH = Store.active() ? 12 + 20 - 16 : 0;
   const listTop = headBottom + heroH + whoH;

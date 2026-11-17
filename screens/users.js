@@ -13,7 +13,6 @@ const Weave = require('../core/weave.js');
 const PADX = 18;
 const ROW_H = 89;
 const ROW_GAP = 12;
-const HEAD_H = 62;
 
 const GAME_NAMES = {
   gomoku: { name: '五子棋', en: 'GOMOKU' },
@@ -45,7 +44,7 @@ Users.prototype._meta = function () {
 };
 
 Users.prototype.layout = function (W, H, safeTop, safeBottom) {
-  const head = { bottom: (safeTop || 0) + HEAD_H };
+  const head = { bottom: P.headBottom(W, safeTop || 0) };
   /* 与 App 版 .uhero 同构：上 24 + 题行 30 + 隔 12 + 副题行 16 + 下 26 = 108 */
   const heroH = 24 + 30 + 12 + 16 + 26;
   const top = head.bottom;

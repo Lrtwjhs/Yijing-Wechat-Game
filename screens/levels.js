@@ -13,7 +13,6 @@ const Weave = require('../core/weave.js');
 const PADX = 18;
 const ROW_H = 89;
 const ROW_GAP = 12;
-const HEAD_H = 62;
 
 const LEVELS = [
   { n: 1, name: '入微', desc: '初窥门径 · 随意落子' },
@@ -37,7 +36,7 @@ Levels.prototype.animating = function () {
 };
 
 Levels.prototype.layout = function (W, H, safeTop, safeBottom) {
-  const headBottom = (safeTop || 0) + HEAD_H;
+  const headBottom = P.headBottom(W, safeTop || 0);
   const heroH = 14 + 18.2 + 20;
   const whoH = Store.active() ? 12 + 20 : 0;
   const listTop = headBottom + heroH + whoH - 10 + 22;

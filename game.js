@@ -5,6 +5,7 @@
 const T = require('./theme.js');
 const UI = require('./core/ui.js');
 const Store = require('./core/store.js');
+const P = require('./core/page.js');
 const Home = require('./screens/home.js');
 const Users = require('./screens/users.js');
 const Levels = require('./screens/levels.js');
@@ -39,8 +40,26 @@ function readWindow() {
 
 let win = readWindow();
 
+/* 右上角胶囊由微信原生绘制，不能移动或隐藏，只能读位置后自行避让。
+   本环境没有该接口（离屏测试、非小游戏宿主）就不避让；
+   有接口但读不到尺寸时按默认几何估算——宁可多让一行，也不要压在胶囊上。 */
+function readMenu() {
+  if (typeof wx.getMenuButtonBoundingClientRect !== 'function') {
+    P.setMenu(null);
+    return;
+  }
+  let r = null;
+  try {
+    r = wx.getMenuButtonBoundingClientRect();
+  } catch (e) {
+    r = null;
+  }
+  P.setMenu(r && r.width > 0 ? r : P.estimateMenu(win.W, win.safeTop));
+}
+
 function resizeCanvas() {
   win = readWindow();
+  readMenu();
   canvas.width = Math.round(win.W * win.DPR);
   canvas.height = Math.round(win.H * win.DPR);
   /* 每次重设尺寸都会清空变换矩阵，需重新缩放回逻辑像素 */
