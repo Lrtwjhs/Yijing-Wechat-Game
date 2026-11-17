@@ -1,8 +1,9 @@
 /* 弈境 · 复盘
    入口在用户页的账号行（「复盘」小钮），只列该账号自己的对局。
    两种形态同屏切换：
-     · 列表：最近十局，新在前，一行一局；
-     · 细看：棋面 + 第 N/M 手 + 上一手 / 播放 / 下一手。
+     · 列表：最近百局，新在前，一行一局；
+     · 细看：棋面 + 第 N/M 手 + 倍速条 + 上一手 / 播放 / 下一手。
+   倍速八档（0.75×~8×），基准 700ms 一手，播放中改倍速会立刻按新节奏续播。
 
    回放不重演着法，而是直接把终局前逐手抓的引擎快照 restore 回棋盘 ——
    五种棋的着法编码各不相同，快照才是各引擎自己的口径。restore 时把
@@ -22,6 +23,12 @@ const PADX = 18;
 const ROW_H = 74;
 const ROW_GAP = 10;
 const VERDICT = { win: '胜', draw: '和', lose: '负' };
+
+/* 播放倍速：基准 700ms 一手 */
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 4, 8];
+const BASE_MS = 700;
+const SPD_H = 24;
+const SPD_GAP = 4;
 
 function pad2(n) { return n < 10 ? '0' + n : String(n); }
 
@@ -61,6 +68,7 @@ function Review(app, uid) {
   this.rows = Replay.list(uid);
   this.idx = -1;          /* -1 = 列表态；>=0 = 细看态，指向 this.rows */
   this.step = 0;
+  this.speed = 1;         /* SPEEDS 下标，默认 1× */
   this.playing = false;
   this.timer = null;
   this.engine = null;
@@ -135,18 +143,37 @@ Review.prototype._stop = function () {
   if (this.timer) { clearInterval(this.timer); this.timer = null; }
 };
 
+/* 一手间隔：倍速只改节奏，不改总步数 */
+Review.prototype._every = function () {
+  return Math.round(BASE_MS / SPEEDS[this.speed]);
+};
+
 Review.prototype._play = function () {
   if (this.playing) { this._stop(); this.app.invalidate(); return; }
   const rec = this.rows[this.idx];
   if (!rec || this.step >= rec.steps.length - 1) return;
+  this._start();
+  this.app.invalidate();
+};
+
+Review.prototype._start = function () {
   const self = this;
+  this._stop();
   this.playing = true;
   this.timer = setInterval(function () {
     if (self.step >= self.rows[self.idx].steps.length - 1) { self._stop(); self.app.invalidate(); return; }
     self.step++;
     self._apply(self.step);
     self.app.invalidate();
-  }, 700);
+  }, this._every());
+};
+
+/* 换倍速：播放中就按新节奏重起计时，不中断播放状态 */
+Review.prototype._setSpeed = function (i) {
+  const n = Math.max(0, Math.min(SPEEDS.length - 1, i | 0));
+  if (n === this.speed) return;
+  this.speed = n;
+  if (this.playing) this._start();
   this.app.invalidate();
 };
 
@@ -260,12 +287,14 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const headBottom = P.headBottom(W, safeTop);
   const infoH = 34;
   const ctrlH = 42;
-  const ctrlGap = 12;
+  const ctrlGap = 10;
+  const spdGap = 10;
   const mainBottom = H - (safeBottom || 0) - 30;
   const mod = MOD.mod(rec.game);
   const vb = mod && mod.vb;
   const k = vb ? vb.h / vb.w : ((mod && mod.rows) || 8) / ((mod && mod.cols) || 8);
-  const avail = Math.max(0, mainBottom - headBottom - infoH - ctrlH - ctrlGap);
+  /* 竖向：信息行 → 棋面 → 倍速条 → 控制条 */
+  const avail = Math.max(0, mainBottom - headBottom - infoH - SPD_H - ctrlH - spdGap - ctrlGap);
   let bw = Math.min(W - padX * 2, avail / k);
   bw = Math.max(140, bw);
   const bh = bw * k;
@@ -282,8 +311,27 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
     (VERDICT[rec.res] || '—') + ' · ' + Rank.nameOf(rec.lv) + '境';
   UI.drawSpacedText(ctx, info, W * 0.5, headBottom + 20, 1, 'center');
 
+  /* 倍速条：八档一行，选中档实心朱边、其余描边 */
+  const sy = by + bh + spdGap;
+  const totalW = W - padX * 2;
+  const cwS = (totalW - SPD_GAP * (SPEEDS.length - 1)) / SPEEDS.length;
+  for (let i = 0; i < SPEEDS.length; i++) {
+    const x = padX + i * (cwS + SPD_GAP);
+    const on = i === this.speed;
+    UI.fillRoundRect(ctx, x, sy, cwS, SPD_H, SPD_H * 0.5, on ? T.accentSoft : T.paper);
+    UI.strokeRoundRect(ctx, x, sy, cwS, SPD_H, SPD_H * 0.5, on ? T.accentLine : T.line, 1);
+    ctx.font = T.sans(10, on ? 600 : 400);
+    ctx.fillStyle = on ? T.accent : T.ink2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(SPEEDS[i] + '×', x + cwS * 0.5, sy + SPD_H * 0.5 + 0.5);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    this.hits.push({ type: 'spd', i: i, x: x, y: sy, w: cwS, h: SPD_H, pk: 'sp' + i });
+  }
+
   /* 控制条：上一手 / 播放 / 下一手 */
-  const cy = by + bh + ctrlGap;
+  const cy = sy + SPD_H + ctrlGap;
   const bw2 = (W - padX * 2 - 20) / 3;
   const labels = ['上一手', this.playing ? '暂停' : '播放', '下一手'];
   for (let i = 0; i < 3; i++) {
@@ -325,6 +373,7 @@ Review.prototype.onTap = function (x, y) {
       return;
     }
     if (h.type === 'row') { this._open(h.i); return; }
+    if (h.type === 'spd') { this._setSpeed(h.i); return; }
     if (h.type === 'ctrl') {
       if (h.id === 0) this._step(-1);
       else if (h.id === 2) this._step(1);
@@ -339,5 +388,8 @@ Review.prototype.onDrag = function (dy) {
   this.scroll = Math.max(0, Math.min(this.L.maxScroll, this.scroll - dy));
   this.app.invalidate();
 };
+
+Review.SPEEDS = SPEEDS;
+Review.BASE_MS = BASE_MS;
 
 module.exports = Review;

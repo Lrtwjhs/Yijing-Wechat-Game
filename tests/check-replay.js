@@ -67,10 +67,11 @@ const ua = Store.add('T_复盘甲');
 ok(ua.ok, '建测试账号', ua.ok ? ua.user.id : ua.msg);
 const uid = ua.user.id;
 ok(Replay.push({ ts: 1, game: 'gomoku', steps: [p1] }, '') === false, '访客不记棋谱');
-for (let i = 1; i <= 12; i++) Replay.push({ ts: i, game: 'gomoku', steps: [p1] }, uid);
+ok(Replay.MAX_GAMES === 100, '每人上限 100 局', Replay.MAX_GAMES);
+for (let i = 1; i <= 105; i++) Replay.push({ ts: i, game: 'gomoku', steps: [p1] }, uid);
 const rows = Replay.list(uid);
 ok(rows.length === Replay.MAX_GAMES, '每人只留 ' + Replay.MAX_GAMES + ' 局', rows.length);
-ok(rows[0].ts === 12 && rows[rows.length - 1].ts === 3, '新的在前、旧的先淘汰',
+ok(rows[0].ts === 105 && rows[rows.length - 1].ts === 6, '新的在前、旧的先淘汰',
   rows[0].ts + ' … ' + rows[rows.length - 1].ts);
 Replay.drop(uid);
 ok(Replay.list(uid).length === 0, '删号连带清棋谱');
@@ -124,6 +125,28 @@ rv._step(-1);
 ok(rv.step === 0, '上一手能回退', rv.step);
 rv._step(-5);
 ok(rv.step === 0, '首手再退不越界');
+
+/* ---- 四·补、倍速条 ---- */
+ok(JSON.stringify(Review.SPEEDS) === JSON.stringify([0.75, 1, 1.25, 1.5, 1.75, 2, 4, 8]),
+  '八档倍速齐全', Review.SPEEDS.join('/'));
+ok(rv.speed === 1, '默认 1×', rv.speed);
+ok(rv._every() === 700, '1× 时一手 700ms', rv._every());
+rv._setSpeed(0);
+ok(rv._every() === Math.round(700 / 0.75), '0.75× 放慢', rv._every());
+rv._setSpeed(7);
+ok(rv._every() === 88, '8× 加速到 88ms', rv._every());
+rv._setSpeed(1);
+const spdHits = rv.hits.filter(function (h) { return h.type === 'spd'; });
+ok(spdHits.length === 8, '倍速条登记了 8 个命中区', spdHits.length);
+const chip = spdHits[3];
+rv.onTap(chip.x + chip.w * 0.5, chip.y + chip.h * 0.5);
+ok(rv.speed === 3, '点芯片能切档', rv.speed);
+rv._setSpeed(1);
+rv._play();
+ok(rv.playing && !!rv.timer, '播放起计时');
+rv._setSpeed(5);
+ok(rv.playing && !!rv.timer, '播放中改倍速不打断播放', rv.speed);
+rv._stop();
 rv.destroy();
 
 /* ---- 五、国际象棋：快照里是 AI 回合，回放不能让它自动走一手 ---- */
