@@ -372,6 +372,7 @@ Users.prototype.submitForm = function () {
     if (r.ok) {
       Store.setActive(r.user.id);
       this.closeForm();
+      this.app.toast('「' + r.user.name + '」已创建');   /* 同 App 版创建后的回执 */
       return;
     }
     f.err = r.msg || '名字不合规';

@@ -299,7 +299,7 @@ About.prototype._drawLog = function (ctx, W, H, cw, cx) {
 
   ctx.font = T.sans(11, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '版本如卷 · 随手可阅', midX, P.baseline(y + 6, 11), 1.5, 'center');
+  UI.drawSpacedText(ctx, '版本如卷，随手可阅', midX, P.baseline(y + 6, 11), 1.5, 'center');
   y += 6 + L_META + 14;
 
   /* 列表区：裁切 + 滚动 */
