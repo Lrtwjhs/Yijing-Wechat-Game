@@ -78,7 +78,9 @@ Users.prototype.layout = function (W, H, safeTop, safeBottom) {
   /* 落款按 .home-foot 的 margin-top:auto 贴底：内容短于屏幕时钉在屏底 */
   const foot = P.footPin(cy, H, safeBottom, {});
   const contentH = foot.bottom;
-  const maxScroll = Math.max(0, contentH - H);
+  /* 滚到底时内容底 + 底部留白要落在安全区上沿，故把 safeBottom 也计进滚动量；
+     foot.bottom 本身不含安全区，漏掉它落款会压进 Home Indicator 那一带。 */
+  const maxScroll = Math.max(0, contentH + (safeBottom || 0) - H);
   return {
     W: W, H: H, head: head, heroTop: head.bottom, rows: rows,
     contentY: top + heroH, contentH: contentH, foot: foot,

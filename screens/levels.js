@@ -51,7 +51,7 @@ Levels.prototype.layout = function (W, H, safeTop, safeBottom) {
   return {
     W: W, H: H, headBottom: headBottom, heroTop: headBottom,
     listTop: listTop, rows: rows, contentH: contentH, foot: foot,
-    maxScroll: Math.max(0, contentH - H)
+    maxScroll: Math.max(0, contentH + (safeBottom || 0) - H)
   };
 };
 

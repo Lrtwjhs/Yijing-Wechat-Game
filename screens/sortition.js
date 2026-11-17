@@ -46,7 +46,7 @@ Sortition.prototype.layout = function (W, H, safeTop, safeBottom) {
   return {
     W: W, H: H, headBottom: headBottom, listTop: listTop,
     rows: rows, foot: foot, footTop: foot.btnTop,
-    contentH: foot.bottom, maxScroll: Math.max(0, foot.bottom - H)
+    contentH: foot.bottom, maxScroll: Math.max(0, foot.bottom + (safeBottom || 0) - H)
   };
 };
 
