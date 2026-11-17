@@ -608,7 +608,9 @@
   }
 
   function ab(b, side, depth, alpha, beta, ply, st, deadline, nodes) {
-    if (((++nodes[0]) & 2047) === 0 && (Date.now() > deadline || nodes[0] > st.nodeLimit)) throw TIMEUP;
+    /* 每 256 个节点校一次时钟（原为 2048）。2048 的粒度下单次 ab 可连跑 269ms
+       才回头看表，分片形同虚设；256 把实测单片阻塞压到 109ms，Date.now 开销可忽略。 */
+    if (((++nodes[0]) & 255) === 0 && (Date.now() > deadline || nodes[0] > st.nodeLimit)) throw TIMEUP;
     var key = null, ttBest = null;
     if (st.tt) {
       key = hLo + ',' + hHi;
@@ -734,6 +736,12 @@
     }
     return mv;
   }
+
+  /* 让出一帧再续算。
+     旧写法 setTimeout(step, 0) 每片算完就把下一片排进队列，宏任务永不落空，
+     触摸事件与渲染帧排不上号 —— 真机大乘档长考期间整屏无响应（实测 5.4s）。
+     给足一帧（16ms），事件循环才有机会派发输入、刷一次画面。 */
+  function yieldFrame(fn) { setTimeout(fn, 16); }
 
   /* ================= 三档以上：分层搜索 =================
      与 App 版 aiSearchAsync 同构，一处不改：先 VCF 定杀，再看 VCT（仅部分档），
@@ -909,7 +917,7 @@
           if (foundWin) { onDone(bestC); return; }              /* 找到连五，不必再深算 */
           if (!passDone) {
             if (Date.now() > deadline - 30) { finish(); return; }
-            return void setTimeout(step, 0);
+            return void yieldFrame(step);
           }
           /* 本层算完：同一着法连坐两遍、分值没有本质变化（未到活四），即认定已定案 */
           if (bestC) {
@@ -921,7 +929,7 @@
           if (Date.now() > deadline - 30 || depth >= maxD) { finish(); return; }
           depth += 2;   /* 只走偶数层：奇数层停在「自己走完」，评估会高估进攻 */
           cands = null;                                     /* 下一层重建候选 */
-          return void setTimeout(step, 0);
+          return void yieldFrame(step);
         }
       } catch (e) {
         finish();   /* 兜底：任何真异常都不许让界面永久停在"AI 思考中" */
