@@ -43,6 +43,26 @@ function durText(sec) {
   return m > 0 ? (m + ' 分 ' + (s % 60) + ' 秒') : (s + ' 秒');
 }
 
+/* 一行内分段着色：先按各自字体量宽、整行居中，再逐段画。
+   parts: { t: 文本, f: 字体, c: 颜色, g: 字距, sp: 段后额外留白 } */
+function segs(ctx, parts, cx, y) {
+  let total = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (!p.t) continue;
+    ctx.font = p.f;
+    total += UI.measureSpaced(ctx, p.t, p.g == null ? 1 : p.g) + (p.sp || 0);
+  }
+  let x = cx - total * 0.5;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (!p.t) continue;
+    ctx.font = p.f;
+    ctx.fillStyle = p.c;
+    x += UI.drawSpacedText(ctx, p.t, x, y, p.g == null ? 1 : p.g, 'left') + (p.sp || 0);
+  }
+}
+
 /* 引擎只需要这些：思考/音效/存档等一律空操作，回放不产生副作用 */
 function silentCtx(sideId) {
   return {
@@ -285,8 +305,8 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
 
   const padX = 16;
   const headBottom = P.headBottom(W, safeTop);
-  const infoH = 26;          /* 信息行占位，基线在块顶 +18 */
-  const infoGap = 12;        /* 信息行 → 棋面 */
+  const infoH = 56;          /* 信息带：两行字上下各留 9.4，光学居中 */
+  const infoGap = 10;        /* 信息带 → 棋面 */
   const spdGap = 12;         /* 棋面 → 倍速条 */
   const ctrlGap = 8;         /* 倍速条 → 控制条 */
   const ctrlH = 44;
@@ -306,20 +326,33 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const bh = bw * k;
   const blockH = infoH + infoGap + bh + spdGap + SPD_H + ctrlGap + ctrlH;
   const top = regionTop + Math.max(0, (regionBottom - regionTop - blockH) * 0.5);
+  /* 两条基线的落点：上行 18px（墨高约 15.8）、下行 12px（墨高约 13.4），
+     整组墨高 37.2；带高 56，余量 18.8 均分 → 上边 9.4、下边 9.4 */
+  const infoTop = top + 25;
+  const infoBase2 = top + 45;
   const bx = (W - bw) * 0.5;
   const by = top + infoH + infoGap;
 
   if (this.engine) this.engine.draw(ctx, { x: bx, y: by, w: bw, h: bh });
 
-  /* 信息行 */
+  /* 信息区两行：
+     上行——胜负（胜青 / 和赭 / 负朱，都取主题现成色）+ 境界（墨）；
+     下行——第 N/M 手（灰）+ 用时（赭）。 */
   const total = rec.steps.length;
-  ctx.font = T.sans(12, 400);
-  ctx.fillStyle = T.ink2;
-  /* 用时并进信息行：底部让给通用落款，原先那行小字取消 */
-  const info = '第 ' + (this.step + 1) + ' / ' + total + ' 手 · ' +
-    (VERDICT[rec.res] || '—') + ' · ' + Rank.nameOf(rec.lv) + '境' +
-    (rec.dur ? ' · ' + durText(rec.dur) : '');
-  UI.drawSpacedText(ctx, info, W * 0.5, top + 18, 1, 'center');
+  const vWord = VERDICT[rec.res] || '—';
+  const vColor = rec.res === 'win' ? T.jade : (rec.res === 'draw' ? T.gold : T.accent);
+  /* 字号按 Material 的三级层次取：主信息 18（Title）、次信息 13（Subtitle）、
+     辅助信息 12（Label）；行距 20、字距 0.5/1.5，整组左右居中 */
+  segs(ctx, [
+    { t: vWord, f: T.serif(18, 600), c: vColor, g: 0.5 },
+    { t: '·', f: T.serif(12, 400), c: T.ink2, g: 0, sp: 8 },
+    { t: Rank.nameOf(rec.lv) + '境', f: T.serif(13, 500), c: T.ink, g: 1.5 }
+  ], W * 0.5, infoTop);
+  segs(ctx, [
+    { t: '第 ' + (this.step + 1) + ' / ' + total + ' 手', f: T.sans(12, 500), c: T.ink2, g: 0.4, sp: 6 },
+    { t: '·', f: T.sans(12, 400), c: T.ink2, g: 0, sp: 6 },
+    { t: rec.dur ? durText(rec.dur) : '', f: T.sans(12, 500), c: T.gold, g: 0.4 }
+  ], W * 0.5, infoBase2);
 
   /* 倍速条：八档一行，选中档实心朱边、其余描边 */
   const sy = by + bh + spdGap;

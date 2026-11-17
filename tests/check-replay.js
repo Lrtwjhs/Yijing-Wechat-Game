@@ -26,6 +26,7 @@ const Store = require(path.join(ROOT, 'core/store.js'));
 const Replay = require(path.join(ROOT, 'core/replay.js'));
 const Play = require(path.join(ROOT, 'screens/play.js'));
 const Review = require(path.join(ROOT, 'screens/replay.js'));
+const Rank = require(path.join(ROOT, 'engine/rank.js'));
 
 const app = {
   invalidate: function () {},
@@ -124,6 +125,39 @@ ok(!!poem && !!ctrlHit && ctrlHit.y + ctrlHit.h <= poem.y0 + 1, '控制条落在
 ok(!!rv.engine, '细看态建起了引擎');
 const st0 = Replay.unpack(saved[0].steps[0]);
 ok(JSON.stringify(rv.engine.snapshot().bd) === JSON.stringify(st0.bd), '回放首帧与棋谱同一局面');
+
+/* ---- 四·补〇、信息区两行与分段着色 ---- */
+const spy = [];
+const spyCv = createCanvas(750, 1624);
+const spyCtx = spyCv.getContext('2d');
+spyCtx.setTransform(2, 0, 0, 2, 0, 0);
+const origFill = spyCtx.fillText.bind(spyCtx);
+spyCtx.fillText = function (t, x, y) {
+  spy.push({ t: String(t), c: String(spyCtx.fillStyle), y: y });
+  return origFill(t, x, y);
+};
+rv.draw(spyCtx, 375, 812, 44, 34);
+function lastOf(ch) {
+  for (let i = spy.length - 1; i >= 0; i--) if (spy[i].t === ch) return spy[i];
+  return null;
+}
+const vWord = saved[0].res === 'win' ? '胜' : (saved[0].res === 'draw' ? '和' : '负');
+const vRank = Rank.nameOf(saved[0].lv).charAt(0);
+const vB = lastOf(vWord), vR = lastOf(vRank), vS = lastOf('第'), vT = lastOf('秒');
+ok(!!vB && !!vR && vB.y === vR.y, '胜负与境界同一行');
+ok(!!vS && !!vT && Math.abs(vS.y - vT.y) < 1, '手数与用时同一行', vS && (vS.y + ' / ' + (vT && vT.y)));
+ok(!!vB && !!vS && vS.y > vB.y + 10, '两行分开且行距足够', vB && (vB.y + ' / ' + vS.y));
+ok(!!vB && !!vR && vB.c !== vR.c, '胜负与境界颜色不同', vB && (vB.c + ' / ' + vR.c));
+ok(!!vB && vB.c === String(T.jade), '胜用主题青绿', vB && vB.c);
+ok(!!vS && !!vT && vS.c !== vT.c, '手数与用时颜色不同', vS && (vS.c + ' / ' + vT.c));
+
+/* 负要朱红：改成负局再画一次，只验这一段的取色 */
+rv.rows[0].res = 'lose';
+spy.length = 0;
+rv.draw(spyCtx, 375, 812, 44, 34);
+const vL = lastOf('负');
+ok(!!vL && vL.c === String(T.accent), '负用主题朱红', vL && vL.c);
+rv.rows[0].res = saved[0].res;
 
 const before = rv.step;
 rv._step(1);
