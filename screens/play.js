@@ -1505,7 +1505,7 @@ Play.prototype.openMore = function () {
       const usable = !self.over && left > 0 && wait <= 0;
       if (k) keys.push(k);
       return {
-        text: it.text, desc: def ? def.d : '',
+        text: it.text, desc: def ? def.d : '', k: k,
         extra: k ? ('余 ' + left + (wait > 0 && !self.over && left > 0 ? ' · 候 ' + wait + ' 秒' : '')) : '',
         on: usable,
         fn: it.fn
@@ -1519,7 +1519,7 @@ Play.prototype.openMore = function () {
       const wait = self.offerWait(def.k);
       const usable = !self.over && left > 0 && wait <= 0;
       return {
-        text: def.n, desc: def.d,
+        text: def.n, desc: def.d, k: def.k,
         extra: '余 ' + left + (wait > 0 && !self.over && left > 0 ? ' · 候 ' + wait + ' 秒' : ''),
         on: usable,
         fn: function () { self.doOffer(def.k); }
@@ -1620,6 +1620,21 @@ Play.prototype.doOffer = function (kind) {
   this.app.invalidate();
 };
 
+/* 面板开着时每秒重算读数：余量与冷却秒数都要跟着走，
+   不能只在打开那一刻算一次（同 App 版 offerTicker 每拍重渲染） */
+Play.prototype.refreshOfferMenu = function () {
+  const b = this.askBox;
+  if (!b || !b.menu) return;
+  for (let i = 0; i < b.menu.length; i++) {
+    const it = b.menu[i];
+    if (!it.k) continue;
+    const left = this.offerLeft[it.k] | 0;
+    const wait = this.offerWait(it.k);
+    it.on = !this.over && left > 0 && wait <= 0;
+    it.extra = '余 ' + left + (wait > 0 && !this.over && left > 0 ? ' · 候 ' + wait + ' 秒' : '');
+  }
+};
+
 /* 礼数面板每秒刷新：冷却读数递减，归零后行自动恢复常态（同 App 版 offerTick） */
 Play.prototype.stopOfferTick = function () {
   if (this.offerTick) { clearInterval(this.offerTick); this.offerTick = null; }
@@ -1630,6 +1645,7 @@ Play.prototype.startOfferTick = function () {
   if (this.over) return;                      /* 终局后仅展示，不必刷新 */
   this.offerTick = setInterval(function () {
     if (!self.askBox || !self.askBox.menu || self.over) { self.stopOfferTick(); return; }
+    self.refreshOfferMenu();
     self.app.invalidate();
   }, 1000);
 };

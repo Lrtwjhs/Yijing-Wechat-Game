@@ -56,6 +56,16 @@ ok(!!(p.askBox && p.askBox.menu), '礼数面板打开');
 ok(p.askBox.cancelText === '收 起', '收起键文案', p.askBox.cancelText);
 const n = p.askBox.menu.length;
 ok(n === 3 && p.askBox.keys.length === 3, '三项礼数', String(n));
+const extras = p.askBox.menu.map(function (it) { return it.extra; });
+ok(extras.every(function (s) { return /^余 3/.test(s); }), '三项都显示余量', extras.join(' / '));
+
+/* 面板每秒重算读数：模拟求和刚用过，tick 一拍后应出现「候」并置灰 */
+p.offerLast.draw = Date.now();
+p.offerTick.fn();
+const dTick = p.askBox.keys.indexOf('draw');
+ok(/候 \d+ 秒/.test(p.askBox.menu[dTick].extra), 'tick 重算冷却读数', p.askBox.menu[dTick].extra);
+ok(p.askBox.menu[dTick].on === false, 'tick 后冷却项置灰');
+p.offerLast.draw = 0;
 
 /* 每秒刷新：未终局时应当起一个 1 秒 interval */
 ok(!!p.offerTick && p.offerTick.ms === 1000, '面板起每秒刷新');
