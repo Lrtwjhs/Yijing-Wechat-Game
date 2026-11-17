@@ -53,7 +53,8 @@ ok(Math.abs(hd.bottom - hb) < 0.01, 'head().bottom 与 headBottom 同源',
 ok(hd.btns.length === 3, '三枚图标钮都登记了命中区', String(hd.btns.length));
 ok(hd.btns.every(function (b) { return Math.abs(b.y - band) < 0.01; }),
   '每个图标钮的 y 都跟着按钮带走', 'y=' + hd.btns.map(function (b) { return b.y.toFixed(1); }).join(','));
-ok(hd.backRect.y === SAFE + 12, '返回钮保持原位不动', 'y=' + hd.backRect.y);
+/* 页头整组同带：只让图标钮下移、左边留在原位会导致左右不齐（真机上看得很明显） */
+ok(hd.backRect.y === band, '返回钮与图标钮同一条带', 'y=' + hd.backRect.y + ' / band=' + band);
 
 /* 按钮带的横向仍靠右排，不能被竖向避让带歪 */
 const rightMost = Math.max.apply(null, hd.btns.map(function (b) { return b.x + b.w; }));

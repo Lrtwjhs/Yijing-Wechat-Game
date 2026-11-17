@@ -100,9 +100,11 @@ function iconBtn(ctx, cx, cy, kind, state) {
 }
 
 /* ---------- 右上角胶囊（微信原生绘制） ---------- */
-/* 小游戏右上角的「···」胶囊由微信绘制并强制常驻，代码不能移动、隐藏或改尺寸，
+/*    小游戏右上角的「···」胶囊由微信绘制并强制常驻，代码不能移动、隐藏或改尺寸，
    只能读它的位置再自行避让。位置随机型与状态栏高度变化，必须运行时读取：
-   Mi 10（逻辑宽 392.7）实测 x 287→384、y 32→65，比 iPhone 的 87 宽出一截。
+   Mi 10（逻辑宽 392.7）实测 x 288→384、y 41→73，宽 96、高 32；沿对角线 7.07px
+   才进色，反推两端是半圆（r≈16）；颜色是约 20% 的黑叠在底图上——纸色底量到
+   197/245、白卡片加深色蒙层底量到 122/153，两次比值都是 0.80，故判为半透明。
    读不到尺寸时按微信默认几何估算（右侧留 7、宽 87、高 32、顶边 = 状态栏 + 4）。 */
 let MENU = null;   /* null = 本环境没有胶囊（如离屏测试 / 非小游戏），不避让 */
 
@@ -132,12 +134,12 @@ function headBottom(W, safeTop) {
    返回 { bottom, backRect, btns: [{ type, x, y, w, h }] }
    按钮自右向左排，右端净距 14、中心距 42（38 宽 + 4 净距） */
 function head(ctx, W, safeTop, opt) {
-  const padTop = (safeTop || 0) + 12;
   const h = 38;
+  /* 整组落在同一条带上：有胶囊时归到胶囊下方，返回钮、题名、图标钮一起走。
+     先前只让图标钮下移、左边留在原位，真机上一眼就看出右边掉下去、左右不齐。
+     页头总高不变 —— 本来就是按这条带算的。 */
+  const padTop = btnBandTop(W, safeTop || 0);
   const cy = padTop + h * 0.5;
-  /* 图标钮走独立的一条带：与胶囊同高时整组落到胶囊下方，返回钮与题名保持原位 */
-  const bandTop = btnBandTop(W, safeTop || 0);
-  const bandCY = bandTop + h * 0.5;
 
   /* 返回钮：App 版 `.gback:active{background:var(--line)}` —— 只垫底色、不缩放 */
   const bkA = UI.press.amt('back');
@@ -200,15 +202,15 @@ function head(ctx, W, safeTop, opt) {
     if (bA > 0) {
       ctx.save();
       ctx.globalAlpha *= bA;
-      UI.fillRoundRect(ctx, cx - h * 0.5, bandTop, h, h, 12, T.line);
+      UI.fillRoundRect(ctx, cx - h * 0.5, padTop, h, h, 12, T.line);
       ctx.restore();
     }
-    iconBtn(ctx, cx, bandCY, list[i].type, list[i]);
-    btns.push({ type: list[i].type, x: cx - h * 0.5, y: bandTop, w: h, h: h, pk: list[i].type });
+    iconBtn(ctx, cx, cy, list[i].type, list[i]);
+    btns.push({ type: list[i].type, x: cx - h * 0.5, y: padTop, w: h, h: h, pk: list[i].type });
   }
 
   return {
-    bottom: bandTop + h + 12,
+    bottom: padTop + h + 12,
     backRect: { x: 14, y: padTop, w: h, h: h },
     btns: btns
   };

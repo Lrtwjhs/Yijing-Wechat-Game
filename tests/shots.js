@@ -17,6 +17,11 @@ global.wx = {
   getWindowInfo: function () { return { windowWidth: 375, windowHeight: 812, pixelRatio: 2 }; }
 };
 
+/* 出图要的是静态终态：入场动画按 Date.now() 计时，直接截到的常是半透明的中间帧
+   （卡片会淡得看不见）。这里把 rise 固定成完成态，图才代表用户真正看到的样子。 */
+const UI = require(path.join(ROOT, 'core/ui.js'));
+UI.rise = function () { return { a: 1, dy: 0, done: true }; };
+
 const Store = require(path.join(ROOT, 'core/store.js'));
 const Confirm = require(path.join(ROOT, 'core/confirm.js'));
 const P = require(path.join(ROOT, 'core/page.js'));
