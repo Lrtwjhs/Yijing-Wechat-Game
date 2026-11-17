@@ -114,6 +114,13 @@ pr.detach();
 const outs = Probe.outside(pr.list, 375, 812, 0, 812, 0.5);
 ok(outs.length === 0, '细看态文字不出界', outs.length ? outs.map(function (b) { return b.text; }).join('/') : pr.list.length + ' 框');
 ok(Probe.overlaps(pr.list, 0.5).length === 0, '细看态文字不叠字');
+const allText = pr.list.map(function (b) { return b.text; }).join('');
+ok(allText.indexOf('回') >= 0 && allText.indexOf('放') >= 0, '细看页标题含「回放」');
+ok(allText.indexOf('逆') >= 0 || allText.indexOf('旅') >= 0, '细看页有通用落款诗句');
+const poem = pr.list.filter(function (b) { return b.text === '逆'; })[0];
+const ctrlHit = rv.hits.filter(function (h) { return h.type === 'ctrl'; })[0];
+ok(!!poem && !!ctrlHit && ctrlHit.y + ctrlHit.h <= poem.y0 + 1, '控制条落在通用落款上方',
+  poem ? ('控制条底 ' + (ctrlHit.y + ctrlHit.h) + ' / 落款顶 ' + poem.y0) : '未找到落款');
 ok(!!rv.engine, '细看态建起了引擎');
 const st0 = Replay.unpack(saved[0].steps[0]);
 ok(JSON.stringify(rv.engine.snapshot().bd) === JSON.stringify(st0.bd), '回放首帧与棋谱同一局面');

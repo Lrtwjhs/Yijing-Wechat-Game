@@ -209,13 +209,12 @@ Review.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.fillRect(0, 0, W, H);
   Weave.draw(ctx, W, H, T.id);
 
-  if (this.idx >= 0) {
-    this._drawOne(ctx, W, H, safeTop || 0, safeBottom || 0);
-  } else {
-    this._drawList(ctx, W, H, safeTop || 0, safeBottom || 0);
-    /* 落款只在列表态出现：细看态底部要留给控制条 */
-    P.foot(ctx, W, L.foot.lineTop, { sealTop: L.foot.sealTop, verY: L.foot.verTop });
-  }
+  if (this.idx >= 0) this._drawOne(ctx, W, H, safeTop || 0, safeBottom || 0);
+  else this._drawList(ctx, W, H, safeTop || 0, safeBottom || 0);
+
+  /* 通用落款两态都有；细看态用钉底的坐标，与 _drawOne 的让位算法同一口径 */
+  const f = this.idx >= 0 ? P.footPin(0, H, safeBottom || 0, {}) : L.foot;
+  P.foot(ctx, W, f.lineTop, { sealTop: f.sealTop, verY: f.verTop });
 };
 
 Review.prototype._head = function (ctx, W, safeTop, title) {
@@ -281,7 +280,8 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const rec = this.rows[this.idx];
   if (!rec) { this._back(); return; }
   const meta = MOD.meta(rec.game) || { name: '对局' };
-  this._head(ctx, W, safeTop, meta.name);
+  /* 题名点明这是回放，棋种跟在后面；与列表的「复 盘」同一个页头口径 */
+  this._head(ctx, W, safeTop, '回 放 · ' + meta.name);
 
   const padX = 16;
   const headBottom = P.headBottom(W, safeTop);
@@ -289,7 +289,10 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const ctrlH = 42;
   const ctrlGap = 10;
   const spdGap = 10;
-  const mainBottom = H - (safeBottom || 0) - 30;
+  /* 底部通用落款（诗句 + 作者印 + 版本行）在细看页也要有，
+     控制条与棋盘都给它让出位置：mainBottom 停在落款线上方 12 */
+  const foot = P.footPin(0, H, safeBottom || 0, {});
+  const mainBottom = foot.lineTop - 12;
   const mod = MOD.mod(rec.game);
   const vb = mod && mod.vb;
   const k = vb ? vb.h / vb.w : ((mod && mod.rows) || 8) / ((mod && mod.cols) || 8);
@@ -307,8 +310,10 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const total = rec.steps.length;
   ctx.font = T.sans(12, 400);
   ctx.fillStyle = T.ink2;
+  /* 用时并进信息行：底部让给通用落款，原先那行小字取消 */
   const info = '第 ' + (this.step + 1) + ' / ' + total + ' 手 · ' +
-    (VERDICT[rec.res] || '—') + ' · ' + Rank.nameOf(rec.lv) + '境';
+    (VERDICT[rec.res] || '—') + ' · ' + Rank.nameOf(rec.lv) + '境' +
+    (rec.dur ? ' · ' + durText(rec.dur) : '');
   UI.drawSpacedText(ctx, info, W * 0.5, headBottom + 20, 1, 'center');
 
   /* 倍速条：八档一行，选中档实心朱边、其余描边 */
@@ -348,12 +353,6 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
     this.hits.push({ type: 'ctrl', id: i, x: x, y: cy, w: bw2, h: ctrlH, pk: 'r' + i });
   }
 
-  /* 首末手不可再退：给一句提示，不做置灰（与控条同一口径） */
-  ctx.font = T.sans(10, 400);
-  ctx.fillStyle = T.ink2;
-  ctx.globalAlpha = 0.6;
-  UI.drawSpacedText(ctx, stamp(rec.ts) + ' · 共 ' + durText(rec.dur), W * 0.5, cy + ctrlH + 22, 1, 'center');
-  ctx.globalAlpha = 1;
 };
 
 /* ---------- 交互 ---------- */
