@@ -3,7 +3,13 @@
    不注册则菜单里连这一项都没有。
 
    标题只留一处常量，换文案改这一行；不带 query —— 冷启动一律回首页，
-   避免从别人分享进来直接掉进某个残局。 */
+   避免从别人分享进来直接掉进某个残局。
+
+   分享图走 core/sharecard.js 预生成的 5:4 卡（500×400）。缓存里有图就给
+   imageUrl，没有（宿主不支持离屏出图）就照旧让微信截当前画面 —— 降级后
+   与改动前完全一致。 */
+
+const Card = require('./sharecard.js');
 
 const TITLE = '弈境棋游 · 闲敲棋子落灯花';
 
@@ -16,8 +22,9 @@ function register() {
     } catch (e) {}
   }
   wx.onShareAppMessage(function () {
-    /* 不给 imageUrl：微信取当前画面截图裁 5:4，正好是棋面 */
-    return { title: TITLE };
+    /* 有预生成的 5:4 卡就用它，微信不再自行裁切 */
+    const img = Card.path();
+    return img ? { title: TITLE, imageUrl: img } : { title: TITLE };
   });
 }
 

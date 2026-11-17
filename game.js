@@ -12,6 +12,7 @@ const Levels = require('./screens/levels.js');
 const Sortition = require('./screens/sortition.js');
 const Play = require('./screens/play.js');
 const Share = require('./core/share.js');
+const ShareCard = require('./core/sharecard.js');
 const Selfcheck = require('./core/selfcheck.js');
 
 /* ---------- 画布与屏幕参数 ---------- */
@@ -125,6 +126,8 @@ const app = {
       const s = stack.pop();
       if (s && s.destroy) s.destroy();
     }
+    /* 回首页即换回品牌卡：否则分享出去的还是上一局的棋面 */
+    ShareCard.make({});
     dirty = true;
   },
   back: function () {
@@ -324,6 +327,8 @@ T.loadKaiFont();
 /* 旧版遗留的超 7 字账号启动即清（连同战绩与存档），与 App 版口径一致 */
 Store.pruneLong();
 resizeCanvas();
+/* 首屏是首页：先备一张品牌分享卡，冷启动后立刻转发也有图可用 */
+ShareCard.make({});
 /* 真机自检：开关（core/selfcheck.js 的 on）打开时接管整块画布，自己跑完把数字写在屏上。
    正式包关着，走下面的正常启动，一点不受影响。 */
 if (Selfcheck.on) {

@@ -11,6 +11,7 @@ const Persona = require('../engine/persona.js');
 const Respond = require('../engine/respond.js');
 const Store = require('../core/store.js');
 const Hist = require('../core/hist.js');
+const ShareCard = require('../core/sharecard.js');
 const GAMES = require('../core/games.js').GAMES;
 const Weave = require('../core/weave.js');
 
@@ -171,6 +172,8 @@ Play.prototype.makeCtx = function () {
       self.clearSave();
       self.thinkStop();          /* 结算一出，长考与陪话都立刻收 */
       self.waitStop();
+      /* 终局重出分享卡：棋面停在终局，小字换成胜负、手数与用时 */
+      self.shareCard(result === 'win' ? '胜' : (result === 'draw' ? '和棋' : '惜败'));
       /* 终局一句：等结算卡落定后再说，不与胜败文案抢注意力（同 App 版 900ms）。
          挂 sayTimer 上，出栈时一并取消。 */
       const bye = Persona.bye(result);
@@ -307,6 +310,26 @@ Play.prototype.boot = function () {
   };
   if (!this.pending) this.greet(false);
   this.startTicker();
+  this.shareCard('');
+};
+
+/* 预生成分享卡：进对局、续弈、终局各出一次（微信只收同步返回值，图必须先出好）。
+   没有离屏画布时 ShareCard.make 自己放弃，分享退回「微信截图」，与改动前一致。 */
+Play.prototype.shareCard = function (verdict) {
+  if (!this.engine) return;
+  let n = 0;
+  try { n = this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { n = 0; }
+  const rank = Rank.nameOf(this.levelN) + '境';
+  let line;
+  if (verdict) {
+    const dur = this.startedAt ? Math.max(0, Math.round((Date.now() - this.startedAt) / 1000)) : 0;
+    const m = Math.floor(dur / 60);
+    const durText = m > 0 ? (m + ' 分 ' + (dur % 60) + ' 秒') : (dur + ' 秒');
+    line = rank + ' · ' + verdict + ' · ' + n + ' 手 · ' + durText;
+  } else {
+    line = rank + (n > 0 ? ' · 第 ' + n + ' 手' : ' · 尚未落子');
+  }
+  ShareCard.make({ engine: this.engine, game: this.mod.name, line: line });
 };
 
 /* 读存档：要带引擎快照、且已经下过手，空局不打扰 */
@@ -372,6 +395,7 @@ Play.prototype.resume = function () {
       /* 手数基线对齐到续上的这一手，免得「续弈后第一次悔棋」认不出来 */
       try { this.lastSaveMoves = this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { this.lastSaveMoves = 0; }
       this.freshGame = false;
+      this.shareCard('');      /* 续弈后棋面不是空盘，重出一张 */
     }
     return ok;
   } catch (e) {
