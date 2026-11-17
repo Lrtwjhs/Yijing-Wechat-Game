@@ -144,7 +144,7 @@ Confirm.prototype.draw = function (ctx, W, H) {
       UI.fillRoundRect(ctx, lx, btnY, bw, btnH, 13, T.jade);
       ctx.fillStyle = T.jadeInk;
     }
-    ctx.font = T.serif(14, 400);
+    ctx.font = T.sans(14, 400);
     UI.drawSpacedText(ctx, b.cancelText || '取消', lx + bw * 0.5, btnY + 28, 2, 'center');
   }
 
@@ -152,7 +152,7 @@ Confirm.prototype.draw = function (ctx, W, H) {
     const ox = single ? lx : rx;
     const ow = single ? innerW : bw;
     this.rOk = { x: ox, y: btnY, w: ow, h: btnH };
-    ctx.font = T.serif(14, 400);
+    ctx.font = T.sans(14, 400);
     if (b.danger) {
       /* 删除这类破坏性主键：纸底 + 朱色描边与朱字，不抢眼但明确 */
       UI.fillRoundRect(ctx, ox, btnY, ow, btnH, 13, T.paper);
@@ -166,7 +166,7 @@ Confirm.prototype.draw = function (ctx, W, H) {
   } else {
     /* 非主键位也可能是破坏性操作（删除）：描边与字都转朱色 */
     UI.strokeRoundRect(ctx, rx, btnY, bw, btnH, 13, b.danger ? T.accentLine : T.line, 1);
-    ctx.font = T.serif(14, 400);
+    ctx.font = T.sans(14, 400);
     ctx.fillStyle = b.danger ? T.accent : T.ink2;
     UI.drawSpacedText(ctx, b.okText || '确定', rx + bw * 0.5, btnY + 28, 2, 'center');
   }

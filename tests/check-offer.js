@@ -70,15 +70,20 @@ p.offerLast.draw = 0;
 /* 每秒刷新：未终局时应当起一个 1 秒 interval */
 ok(!!p.offerTick && p.offerTick.ms === 1000, '面板起每秒刷新');
 const tk = p.offerTick;
-p.tapAsk(4, 4);                       /* 卡外点击 */
-ok(p.askBox && p.askBox.menu, '卡外点击不关面板');
+const sr = p.sheetRect;
+p.tapAsk(sr.x + 4, sr.y + 4);         /* 卡内空白：不关窗 */
+ok(!!(p.askBox && p.askBox.menu), '卡内空白不关面板');
 ok(!tk.dead, '面板仍在时刷新不停');
+p.tapAsk(4, 4);                       /* 卡外空白：同 App 遮罩点击，收起 */
+ok(!p.askBox && !!tk.dead, '卡外点击收起面板并停刷新');
 
 /* 收起：停刷新 */
+p.openMore();
 render(p);
 const cn = p.menuCancel;
+const tk2 = p.offerTick;
 p.tapAsk(cn.x + cn.w * 0.5, cn.y + cn.h * 0.5);
-ok(!p.askBox && !!tk.dead, '收起后停刷新');
+ok(!p.askBox && !!tk2.dead, '收起后停刷新');
 
 /* 冷却中：行置灰、读数带「候」，点击不关窗不扣次 */
 p.offerLast.draw = Date.now();

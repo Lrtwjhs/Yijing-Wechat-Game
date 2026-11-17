@@ -890,6 +890,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   const cx = (W - cw) * 0.5;
   const cy = (H - ch) * 0.5;
   const innerW = cw - padX * 2;
+  this.sheetRect = { x: cx, y: cy, w: cw, h: ch };   /* 命中：卡外空白收起，卡内不关 */
 
   ctx.save();
   ctx.shadowColor = 'rgba(36,32,26,.24)';
@@ -990,7 +991,8 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     ctx.textAlign = 'center';
     ctx.font = T.serif(11, 400);
     ctx.fillStyle = T.ink2;
-    const label = 'AI · 余 策';
+    /* App 版写法是「AI·余策」加 3px 字距，字间本无空格；照抄，别再补空 */
+    const label = 'AI·余策';
     const lw = UI.measureSpaced(ctx, label, 3);
     UI.drawSpacedText(ctx, label, cx + cw * 0.5, headBase, 3, 'center');
     const dashY = headBase - 11 * 0.32;
@@ -1554,6 +1556,12 @@ Play.prototype.tapAsk = function (x, y) {
       }
     }
     if (inRect(x, y, this.menuCancel)) {
+      this.askBox = null;
+      this.stopOfferTick();
+      this.app.invalidate();
+    } else if (this.sheetRect && !inRect(x, y, this.sheetRect)) {
+      /* 点卡外空白：收起面板（同 App 版 courtesyOverlay 的遮罩点击），
+         卡内空白处不关窗 —— 只有 .orow / #oClose 与遮罩本身有事件 */
       this.askBox = null;
       this.stopOfferTick();
       this.app.invalidate();
