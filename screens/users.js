@@ -31,6 +31,7 @@ function Users(app, gameId) {
   this.born = Date.now();     /* 入场动效起点：行逐个错峰浮起 */
   this.hits = [];
   this.form = null;          /* { mode:'create'|'edit', uid, value, err } */
+  this.kbH = 0;              /* 软键盘高度：起键盘时把浮层顶到键盘上方 */
   this.confirm = new Confirm();   /* 删除 / 改名的二次确认，与对局页同一形制 */
   this._kbBound = false;
 }
@@ -281,13 +282,16 @@ Users.prototype.openForm = function (mode, uid) {
     uid: uid || '',
     value: u ? u.name : '',
     err: '',
-    caret: 0
+    caret: 0,
+    /* 改名：与 App 版 setSelectionRange(0, len) 等价——键盘从空开始，
+       第一次输入即整段替换原名；不改名时正常续打 */
+    selectAll: !!(mode === 'edit' && u && u.name)
   };
   this._bindKeyboard();
   if (wx.showKeyboard) {
     try {
       wx.showKeyboard({
-        defaultValue: this.form.value,
+        defaultValue: this.form.selectAll ? '' : this.form.value,
         maxLength: 10,
         multiple: false,
         confirmHold: false,
@@ -306,6 +310,7 @@ Users.prototype._bindKeyboard = function () {
     wx.onKeyboardInput(function (res) {
       if (!self.form) return;
       self.form.value = String(res.value || '');
+      self.form.selectAll = false;      /* 第一次按键后就不再是「整段选中」 */
       self.form.err = '';
       self.app.invalidate();
     });
@@ -314,11 +319,19 @@ Users.prototype._bindKeyboard = function () {
     wx.onKeyboardConfirm(function (res) {
       if (!self.form) return;
       self.form.value = String(res.value || '');
+      self.form.selectAll = false;
       self.submitForm();
     });
   }
   if (wx.onKeyboardComplete) {
     wx.onKeyboardComplete(function () {});
+  }
+  /* 键盘高度变化：浮层随之上移 / 回落，避免输入框与按钮被键盘盖住 */
+  if (wx.onKeyboardHeightChange) {
+    wx.onKeyboardHeightChange(function (res) {
+      self.kbH = Math.max(0, (res && res.height) | 0);
+      self.app.invalidate();
+    });
   }
 };
 
@@ -384,7 +397,13 @@ Users.prototype._drawForm = function (ctx, W, H) {
   /* 严格按 App 版 .ucard 盒模型：padding 26/24/20、标题行 24 + 9 + 副题行 17
      + 16 + 输入 44 + 7 + 错误 16 + 6 + 按钮 41 ≈ 226 */
   const ch = 226;
-  const cx = (W - cw) * 0.5, cy = (H - ch) * 0.5;
+  const cx = (W - cw) * 0.5;
+  /* 键盘弹起：可视高度按「屏高 − 键盘高」重算，整卡在剩余空间里重新居中，
+     与 App 版 WebView 视口被键盘压缩后的表现为一致（不是只挤开几像素） */
+  const viewH = this.kbH > 0 ? Math.max(ch + 16, H - this.kbH) : H;
+  let cy = (viewH - ch) * 0.5;
+  if (cy < 8) cy = 8;
+  this._formBox = { x: cx, y: cy, w: cw, h: ch };
 
   ctx.save();
   ctx.shadowColor = 'rgba(36,32,26,.22)';
@@ -458,6 +477,12 @@ Users.prototype.onTap = function (x, y) {
   if (this.form) {
     const r = this._formRects;
     if (!r) return;
+    /* 点卡外空白：与 App 版一样直接收起浮层（顺带收键盘） */
+    const box = this._formBox;
+    if (box && (x < box.x || x > box.x + box.w || y < box.y || y > box.y + box.h)) {
+      this.closeForm();
+      return;
+    }
     if (x >= r.cancel.x && x <= r.cancel.x + r.cancel.w && y >= r.cancel.y && y <= r.cancel.y + r.cancel.h) {
       this.closeForm();
       return;
@@ -468,7 +493,9 @@ Users.prototype.onTap = function (x, y) {
     }
     if (x >= r.input.x && x <= r.input.x + r.input.w && y >= r.input.y && y <= r.input.y + r.input.h) {
       if (wx.showKeyboard) {
-        try { wx.showKeyboard({ defaultValue: this.form.value, maxLength: 10, confirmType: 'done' }); } catch (e) {}
+        try {
+          wx.showKeyboard({ defaultValue: this.form.selectAll ? '' : this.form.value, maxLength: 10, confirmType: 'done' });
+        } catch (e) {}
       }
     }
     return;
@@ -510,6 +537,7 @@ Users.prototype._confirmDelete = function (uid) {
   this.confirm.open({
     title: '删 除 账 户',
     msg: '「' + Store.short(u.name) + '」的战绩、存档与对局记录将一并清除，不可恢复。',
+    highlight: '「' + Store.short(u.name) + '」',
     okText: '删除',
     cancelText: '取消',
     danger: true,

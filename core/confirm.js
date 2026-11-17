@@ -28,7 +28,7 @@ function wrapLines(ctx, text, maxW) {
 }
 
 function Confirm() {
-  this.box = null;      /* { title, msg, okText, cancelText, primary, danger, onOk, onCancel } */
+  this.box = null;      /* { title, msg, highlight, okText, cancelText, primary, danger, onOk, onCancel } */
   this.rOk = null;
   this.rNo = null;
 }
@@ -38,6 +38,7 @@ Confirm.prototype.open = function (opt) {
   this.box = {
     title: opt.title || '请确认',
     msg: opt.msg || '',
+    highlight: opt.highlight || '',   /* 正文中要单独上朱色的一段（删除时的账户名） */
     okText: opt.okText || '确定',
     cancelText: opt.cancelText === undefined ? '取消' : opt.cancelText,
     primary: !!opt.primary,
@@ -54,6 +55,29 @@ Confirm.prototype.close = function () {
 };
 
 Confirm.prototype.on = function () { return !!this.box; };
+
+/* 正文单行：可选把某段（如「账户名」）单独上朱色，其余仍灰；
+   逐段量宽后整行居中，字距与正文一致 */
+function drawMsgLine(ctx, text, hl, cx, y) {
+  if (!hl || text.indexOf(hl) < 0) {
+    UI.drawSpacedText(ctx, text, cx, y, 0.5, 'center');
+    return;
+  }
+  const parts = text.split(hl);
+  const segs = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i]) segs.push({ t: parts[i], accent: false });
+    if (i < parts.length - 1) segs.push({ t: hl, accent: true });
+  }
+  let total = 0;
+  for (let i = 0; i < segs.length; i++) total += UI.measureSpaced(ctx, segs[i].t, 0.5);
+  let x = cx - total * 0.5;
+  for (let i = 0; i < segs.length; i++) {
+    ctx.fillStyle = segs[i].accent ? T.accent : T.ink2;
+    UI.drawSpacedText(ctx, segs[i].t, x, y, 0.5, 'left');
+    x += UI.measureSpaced(ctx, segs[i].t, 0.5);
+  }
+}
 
 Confirm.prototype.draw = function (ctx, W, H) {
   const b = this.box;
@@ -98,7 +122,7 @@ Confirm.prototype.draw = function (ctx, W, H) {
   ctx.fillStyle = T.ink2;
   for (let i = 0; i < msgLines.length; i++) {
     y += 12.5 * 1.95 * 0.72;
-    UI.drawSpacedText(ctx, msgLines[i], W * 0.5, y, 0.5, 'center');
+    drawMsgLine(ctx, msgLines[i], b.highlight, W * 0.5, y);
     y += 12.5 * 1.95 * 0.28;
   }
 
