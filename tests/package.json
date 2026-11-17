@@ -5,6 +5,9 @@
   "scripts": {
     "test": "node run-all.js",
     "all": "node run-all.js",
+    "fast": "node check-layout.js && node check-type.js && node check-menu.js",
+    "snap": "node snap.js",
+    "snap:base": "node snap.js --base",
     "shots": "node shots.js"
   },
   "devDependencies": {
