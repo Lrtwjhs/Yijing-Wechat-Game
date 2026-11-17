@@ -867,19 +867,23 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   ctx.fillStyle = 'rgba(36,32,26,.34)';
   ctx.fillRect(0, 0, W, H);
 
+  /* 逐条对 .ocard / .ot / .osub / .olist / .orow / .oc / .oai / .oback：
+     宽 min(84vw,340)、圆角 20、内边距 24/18/18 */
   const cw = Math.min(W * 0.84, 340);
   const padTop = 24, padX = 18, padBottom = 18;
-  const titleH = 19 * 1.4;
-  const subH = 10 + 12.5 * 1.95;
-  const rowH = 48, rowGap = 9;
-  const btnH = 42;
-  const listTop = 16;
-  /* 对手余策：纯展示三格，与 App 版 .oai 同位置（按钮上方） */
+  const titleH = 19 * 1.2;                 /* .ot 19/700 字距 5 */
+  const subH = 7 + 12 * 1.4;               /* .osub margin-top 7，12px 字距 1 */
+  const rowH = 46, rowGap = 9;             /* .orow 内边距 13×2 + 16px 字行 */
+  const btnH = 41;                         /* .cbtn2 内边距 12 + 14px 字行 */
+  const listTop = 16;                      /* .olist margin-top 16、gap 9 */
   const aiKeys = b.keys || [];
-  const aiCellH = 46, aiGap = 8;
-  const aiBlockH = aiKeys.length ? (22 + 11 + aiCellH + 16) : 0;
-  const ch = padTop + titleH + subH + listTop + b.menu.length * (rowH + rowGap) - rowGap
-    + aiBlockH + 14 + btnH + padBottom;
+  const aiCellH = 33, aiGap = 8;           /* .oai-c 两行 13 + 11，gap 4 */
+  const aiBodyH = aiKeys.length ? (12 + 11 * 1.2 + 8 + aiCellH) : 0;
+  const aiGapTop = aiKeys.length ? 5 : 0;  /* .oai margin-top 5，虚线压在上缘 */
+  const aiGapBottom = aiKeys.length ? 12 : 14;
+  const listH = b.menu.length * (rowH + rowGap) - rowGap;
+  const ch = padTop + titleH + subH + listTop + listH
+    + aiGapTop + aiBodyH + aiGapBottom + btnH + padBottom;
   const cx = (W - cw) * 0.5;
   const cy = (H - ch) * 0.5;
   const innerW = cw - padX * 2;
@@ -894,12 +898,15 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   ctx.textAlign = 'center';
   ctx.font = T.serif(19, 700);
   ctx.fillStyle = T.ink;
-  /* 标题与副题同删除弹窗一套：19/700 字距 1.5、12.5/400 字距 0.5 */
-  UI.drawSpacedText(ctx, b.title || '策 略', W * 0.5, cy + padTop + titleH * 0.72, 1.5, 'center');
+  /* 标题基线：盒顶 24 + 行内偏 18.2；正文 .ot 字距 5 */
+  UI.drawSpacedText(ctx, b.title || '策 略', W * 0.5,
+    cy + padTop + (titleH - 19) * 0.5 + 19 * 0.86, 5, 'center');
 
-  ctx.font = T.serif(12.5, 400);
+  ctx.font = T.sans(12, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, b.msg || '', W * 0.5, cy + padTop + titleH + subH * 0.72, 0.5, 'center');
+  /* .osub：margin-top 7、12px 字距 1 */
+  UI.drawSpacedText(ctx, b.msg || '', W * 0.5,
+    cy + padTop + titleH + 7 + (12 * 1.4 - 12) * 0.5 + 12 * 0.86, 1, 'center');
 
   this.menuRects = [];
   let my = cy + padTop + titleH + subH + listTop;
@@ -922,71 +929,100 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     UI.drawSpacedText(ctx, it.text, r.x + 15, r.y + rowH * 0.5 + 6, 3, 'left');
 
     const nameW = UI.measureSpaced(ctx, it.text, 3);
+    /* 右侧余量：.oc 胶囊（min-width 46、圆角 99、朱边浅朱底、padding 2/8） */
+    let edge = r.x + r.w - 15;
+    if (it.extra) {
+      ctx.font = T.serif(12, 400);
+      const tw = UI.measureSpaced(ctx, it.extra, 1);
+      const pw = Math.max(46, tw + 16), ph = 18;
+      const px = edge - pw, py = r.y + (rowH - ph) * 0.5;
+      UI.fillRoundRect(ctx, px, py, pw, ph, 99, T.accentSoft);
+      UI.strokeRoundRect(ctx, px, py, pw, ph, 99, T.accentLine, 1);
+      ctx.fillStyle = T.accent;
+      ctx.textAlign = 'center';
+      UI.drawSpacedText(ctx, it.extra, px + pw * 0.5, py + ph * 0.5 + 5, 1, 'center');
+      edge = px - 12;
+    }
+    /* 说明：.od1 margin-left auto，贴右并省略；左侧与名称之间留 12 */
     if (it.desc) {
       ctx.font = T.sans(12, 400);
       ctx.fillStyle = T.ink2;
-      UI.drawSpacedText(ctx, it.desc, r.x + 15 + nameW + 12, r.y + rowH * 0.5 + 5, 0.5, 'left');
-    }
-    if (it.extra) {
-      ctx.font = T.serif(12, 400);
-      ctx.fillStyle = T.accent;
-      ctx.textAlign = 'right';
-      UI.drawSpacedText(ctx, it.extra, r.x + r.w - 15, r.y + rowH * 0.5 + 5, 1, 'right');
+      const avail = edge - (r.x + 15 + nameW + 12);
+      let d = it.desc;
+      if (avail > 0) {
+        if (UI.measureSpaced(ctx, d, 0.5) > avail) {
+          while (d.length > 1 && UI.measureSpaced(ctx, d + '…', 0.5) > avail) d = d.slice(0, -1);
+          d += '…';
+        }
+        ctx.textAlign = 'right';
+        UI.drawSpacedText(ctx, d, edge, r.y + rowH * 0.5 + 5, 0.5, 'right');
+      }
     }
     ctx.restore();
     });
     my += rowH + rowGap;
   }
 
+  const listBottom = my - rowGap;
   const btnY = cy + ch - padBottom - btnH;
 
-  /* 对手余策：居中细线小标题 + 等分三格（名 + 余 N） */
+  /* 对手余策：对自 .oai（margin-top 5、上缘虚线、标题 11px 字距 3、
+     两侧 18×1 朱线，三列无底卡） */
   if (aiKeys.length) {
-    const aiTop = btnY - 14 - aiBlockH;
-    ctx.textAlign = 'center';
-    ctx.font = T.serif(11.5, 400);
-    ctx.fillStyle = T.ink2;
-    const label = 'AI · 余 策';
-    const lw = UI.measureSpaced(ctx, label, 2);
-    UI.drawSpacedText(ctx, label, cx + cw * 0.5, aiTop + 15, 2, 'center');
+    const aiTop = listBottom + aiGapTop;
+    ctx.save();
     ctx.strokeStyle = T.line;
     ctx.lineWidth = 1;
-    const lineY = aiTop + 11;
-    const gapX = lw * 0.5 + 12;
+    ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.moveTo(cx + padX, lineY);
-    ctx.lineTo(cx + cw * 0.5 - gapX, lineY);
-    ctx.moveTo(cx + cw * 0.5 + gapX, lineY);
-    ctx.lineTo(cx + padX + innerW, lineY);
+    ctx.moveTo(cx + padX, aiTop + 0.5);
+    ctx.lineTo(cx + padX + innerW, aiTop + 0.5);
+    ctx.stroke();
+    ctx.restore();
+
+    const headBase = aiTop + 12 + (11 * 1.2 - 11) * 0.5 + 11 * 0.86;
+    ctx.textAlign = 'center';
+    ctx.font = T.serif(11, 400);
+    ctx.fillStyle = T.ink2;
+    const label = 'AI · 余 策';
+    const lw = UI.measureSpaced(ctx, label, 3);
+    UI.drawSpacedText(ctx, label, cx + cw * 0.5, headBase, 3, 'center');
+    const dashY = headBase - 11 * 0.32;
+    const dx = lw * 0.5 + 8;
+    ctx.strokeStyle = T.accentLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + cw * 0.5 - dx - 18, dashY);
+    ctx.lineTo(cx + cw * 0.5 - dx, dashY);
+    ctx.moveTo(cx + cw * 0.5 + dx, dashY);
+    ctx.lineTo(cx + cw * 0.5 + dx + 18, dashY);
     ctx.stroke();
 
     const cellW = (innerW - aiGap * (aiKeys.length - 1)) / aiKeys.length;
-    const cellY = aiTop + 22 + 11;
+    const cellY = aiTop + 12 + 11 * 1.2 + 8;
     for (let i = 0; i < aiKeys.length; i++) {
       const k = aiKeys[i];
       const def = OFFER_DEFS.filter(function (d) { return d.k === k; })[0] || { n: k };
       const x = cx + padX + i * (cellW + aiGap);
-      UI.fillRoundRect(ctx, x, cellY, cellW, aiCellH, 12, T.paper);
-      UI.strokeRoundRect(ctx, x, cellY, cellW, aiCellH, 12, T.line, 1);
       ctx.textAlign = 'center';
-      ctx.font = T.serif(12.5, 700);
+      ctx.font = T.serif(13, 700);
       ctx.fillStyle = T.ink;
-      UI.drawSpacedText(ctx, def.n, x + cellW * 0.5, cellY + 18, 1.5, 'center');
+      UI.drawSpacedText(ctx, def.n, x + cellW * 0.5, cellY + 12.5, 2, 'center');
       ctx.font = T.sans(11, 400);
       ctx.fillStyle = T.ink2;
       UI.drawSpacedText(ctx, '余 ' + Math.max(0, this.aiOfferLeft[k] | 0),
-        x + cellW * 0.5, cellY + 35, 0.5, 'center');
+        x + cellW * 0.5, cellY + 29, 0.5, 'center');
     }
     ctx.textAlign = 'left';
   }
 
+  /* .oback：margin-top 12，.cbtn2 ghost（透明底、灰字、线边） */
   this.menuCancel = { x: cx + padX, y: btnY, w: innerW, h: btnH };
-  UI.fillRoundRect(ctx, this.menuCancel.x, btnY, innerW, btnH, 13, T.paper);
   UI.strokeRoundRect(ctx, this.menuCancel.x, btnY, innerW, btnH, 13, T.line, 1);
   ctx.textAlign = 'center';
-  ctx.font = T.serif(14, 400);
-  ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, b.cancelText || '收 起', cx + cw * 0.5, btnY + 27, 2, 'center');
+  ctx.font = T.sans(14, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, b.cancelText || '收 起', cx + cw * 0.5, btnY + 25, 2, 'center');
   ctx.textAlign = 'left';
 };
 

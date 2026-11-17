@@ -381,9 +381,9 @@ Users.prototype._drawForm = function (ctx, W, H) {
   ctx.fillRect(0, 0, W, H);
 
   const cw = Math.min(W * 0.8, 330);
-  /* 高度按统一后的盒模型反推：padding 26/20 + 标题行 26.6 + 10 + 副题行 24.4
-     + 16 + 输入框 46 + 7 + 错误行 16 + 6 + 按钮 44 ≈ 235 */
-  const ch = 235;
+  /* 严格按 App 版 .ucard 盒模型：padding 26/24/20、标题行 24 + 9 + 副题行 17
+     + 16 + 输入 44 + 7 + 错误 16 + 6 + 按钮 41 ≈ 226 */
+  const ch = 226;
   const cx = (W - cw) * 0.5, cy = (H - ch) * 0.5;
 
   ctx.save();
@@ -393,18 +393,17 @@ Users.prototype._drawForm = function (ctx, W, H) {
   UI.fillRoundRect(ctx, cx, cy, cw, ch, 20, T.card);
   ctx.restore();
 
-  /* 标题 / 副标题统一按删除弹窗（.ccard）那套：19/700 字距 1.5，
-     副题 12.5/400 字距 0.5；基线由盒顶 26 + 标题行 26.6 推得 */
-  ctx.font = T.serif(19, 700);
+  /* 标题：.ut 20px/700、字距 5；副题：.us 12px/400、字距 1 */
+  ctx.font = T.serif(20, 700);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '改 名', cx + cw * 0.5, cy + 45, 1.5, 'center');
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '新 增 账 号' : '改 名', cx + cw * 0.5, cy + 45, 5, 'center');
 
-  ctx.font = T.serif(12.5, 400);
+  ctx.font = T.sans(12, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, f.mode === 'create' ? '本机数据储存 · 名字最长 7 字' : '战绩与存档随账号保留 · 名字最长 7 字', cx + cw * 0.5, cy + 80, 0.5, 'center');
+  UI.drawSpacedText(ctx, f.mode === 'create' ? '本机数据储存 · 名字最长 7 字' : '战绩与存档随账号保留 · 名字最长 7 字', cx + cw * 0.5, cy + 72, 1, 'center');
 
-  /* 输入框：副题之后 16 → 盒顶 cy+96，高 46 */
-  const ix = cx + 24, iw = cw - 48, iy = cy + 96, ih = 46;
+  /* 输入框：.uinput margin-top 16 → 盒顶 cy+92，高 44、圆角 12、内边距 12/14 */
+  const ix = cx + 24, iw = cw - 48, iy = cy + 92, ih = 44;
   UI.fillRoundRect(ctx, ix, iy, iw, ih, 12, T.paper);
   UI.strokeRoundRect(ctx, ix, iy, iw, ih, 12, f.err ? T.accentLine : T.line, 1);
   ctx.font = T.serif(17, 400);
@@ -413,22 +412,25 @@ Users.prototype._drawForm = function (ctx, W, H) {
   UI.drawSpacedText(ctx, shown, ix + iw * 0.5, iy + ih * 0.5 + 6, 2, 'center');
 
   if (f.err) {
+    /* .uerr：margin-top 7、min-height 16、12px 字距 0.5 */
     ctx.font = T.sans(12, 400);
     ctx.fillStyle = T.accent;
-    UI.drawSpacedText(ctx, f.err, cx + cw * 0.5, iy + ih + 22, 0.5, 'center');
+    UI.drawSpacedText(ctx, f.err, cx + cw * 0.5, iy + ih + 18, 0.5, 'center');
   }
 
-  /* 两键：取消（竹青）/ 确定（竹青实心感） */
-  const bw = (cw - 48 - 10) * 0.5, by = cy + ch - 20 - 44, bh = 44;
-  UI.fillRoundRect(ctx, ix, by, bw, bh, 13, T.paper);
+  /* 两键：.cbtn2 14px/400、字距 2、内边距 12、圆角 13；
+     取消 ghost 透明底灰字，确定 jade 实心 */
+  const bw = (cw - 48 - 10) * 0.5, bh = 41;
+  const by = cy + ch - 20 - bh;
   UI.strokeRoundRect(ctx, ix, by, bw, bh, 13, T.line, 1);
-  ctx.font = T.serif(15, 700);
-  ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, '取 消', ix + bw * 0.5, by + 28, 2, 'center');
+  ctx.font = T.sans(14, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, '取 消', ix + bw * 0.5, by + 25, 2, 'center');
 
   UI.fillRoundRect(ctx, ix + bw + 10, by, bw, bh, 13, T.jade);
-  ctx.fillStyle = T.jadeInk || '#F2F8F5';
-  UI.drawSpacedText(ctx, '确 定', ix + bw + 10 + bw * 0.5, by + 28, 2, 'center');
+  ctx.fillStyle = T.jadeInk;
+  ctx.font = T.sans(14, 400);
+  UI.drawSpacedText(ctx, '确 定', ix + bw + 10 + bw * 0.5, by + 25, 2, 'center');
 
   this._formRects = {
     cancel: { x: ix, y: by, w: bw, h: bh },
