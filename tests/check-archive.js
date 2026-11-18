@@ -170,8 +170,10 @@ render(A);
 const delPin = acts(A, '删除')[0];
 ok(!!delPin, '存谱页给删除键');
 A.onTap(delPin.x + delPin.w * 0.5, delPin.y + delPin.h * 0.5);
-ok(A.confirm.box && A.confirm.box.title === '取 消 存 谱', '存谱删除是取消存谱',
+ok(A.confirm.box && A.confirm.box.title === '删 除', '存谱删除用统一的删除标题',
   A.confirm.box && A.confirm.box.title);
+ok(A.confirm.box && /将从存谱删除/.test(A.confirm.box.msg),
+  '存谱删除只说从存谱删除', A.confirm.box && A.confirm.box.msg);
 ok(A.confirm.box && /执黑/.test(A.confirm.box.msg) && /境/.test(A.confirm.box.msg),
   '存谱删除括号带执子与境界', A.confirm.box && A.confirm.box.msg);
 render(A);
@@ -195,8 +197,10 @@ const delRecent = A.hits.filter(function (h) {
 })[0];
 ok(!!delRecent, '最近页已存谱的行有删除键');
 A.onTap(delRecent.x + delRecent.w * 0.5, delRecent.y + delRecent.h * 0.5);
-ok(A.confirm.box && A.confirm.box.title === '移 出 最 近', '已存谱的最近删除叫移出',
+ok(A.confirm.box && A.confirm.box.title === '删 除', '已存谱的最近删除也是删除',
   A.confirm.box && A.confirm.box.title);
+ok(A.confirm.box && /将从最近删除/.test(A.confirm.box.msg),
+  '最近删除只说从最近删除', A.confirm.box && A.confirm.box.msg);
 ok(A.confirm.box && /执[黑白红]/.test(A.confirm.box.msg) && /境/.test(A.confirm.box.msg),
   '移出最近的括号带执子与境界', A.confirm.box && A.confirm.box.msg);
 render(A);

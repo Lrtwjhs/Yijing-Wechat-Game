@@ -407,8 +407,6 @@ Archive.prototype._askDelete = function (it) {
   const meta = MOD.meta(it.game) || { name: '对局' };
   const isSave = this.tab === 'saves';
   const inPinned = !isSave && this.sub === 'pinned';
-  /* 另一处还留着，就是「移除」；两处都没了，才是真删 */
-  const keepOther = inPinned ? !!it.inRecent : !!it.pinned;
   /* 括号里除时间外全带上：棋种 · 胜负 · 执子 · 手数 · 境界 */
   const sd = sideNameOf(it);
   const detail = (isSave
@@ -419,21 +417,16 @@ Archive.prototype._askDelete = function (it) {
   let msg;
   if (isSave) {
     msg = name + '的存档将删除，此局不可再续。';
-  } else if (keepOther) {
-    msg = name + (inPinned
-      ? '将从存谱移除，最近对局中仍保留。'
-      : '将从最近移除，存谱中仍保留。');
   } else {
-    msg = name + '的' + (inPinned ? '存谱' : '棋谱') + '将删除，不可恢复。';
+    /* 用户看到的是「删除」：只说从当前列表删除，不解释底层两处归属 */
+    msg = name + (inPinned ? '将从存谱删除。' : '将从最近删除。');
   }
   this.confirm.open({
-    title: isSave
-      ? '删 除 存 档'
-      : (inPinned ? (keepOther ? '取 消 存 谱' : '删 除 存 谱') : (keepOther ? '移 出 最 近' : '删 除 棋 谱')),
+    title: isSave ? '删 除 存 档' : '删 除',
     msg: msg,
-    okText: isSave || !keepOther ? '删除' : '移除',
+    okText: '删除',
     cancelText: '取消',
-    danger: isSave || !keepOther,
+    danger: true,
     onOk: function () {
       if (isSave) {
         if (self.sub === 'manual') Saves.removeManual(self.uid, it.id);
