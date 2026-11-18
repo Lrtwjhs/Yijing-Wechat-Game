@@ -38,10 +38,11 @@ Levels.prototype.animating = function () {
 
 Levels.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = P.headBottom(W, safeTop || 0);
-  const heroH = 14 + 18.2 + 20;
-  const whoH = Store.active() ? 12 + 20 : 0;
-  const listTop = headBottom + heroH + whoH - 10 + 22;
-
+  /* 副题块（14 顶距 + 18.2 行高），其下再排用户落款与五档 */
+  const subBottom = headBottom + 14 + 18.2;
+  const whoY = subBottom + 26;                 /* 落款基线：距副题底 16 起，行高 20 */
+  /* 落款之上 16、之下 22，与执子页同尺 */
+  const listTop = subBottom + (Store.active() ? 54 : 30);
   const rows = LEVELS.map(function (lv, i) {
     return { lv: lv, y: listTop + i * (ROW_H + ROW_GAP), h: ROW_H };
   });
@@ -51,7 +52,7 @@ Levels.prototype.layout = function (W, H, safeTop, safeBottom) {
   const contentH = foot.bottom;
   return {
     W: W, H: H, headBottom: headBottom, heroTop: headBottom,
-    listTop: listTop, rows: rows, contentH: contentH, foot: foot,
+    whoY: whoY, listTop: listTop, rows: rows, contentH: contentH, foot: foot,
     maxScroll: Math.max(0, contentH + (safeBottom || 0) - H)
   };
 };
@@ -79,10 +80,7 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     this.hits.push({ type: b2.type, fixed: true, x: b2.x, y: b2.y, w: b2.w, h: b2.h, pk: b2.pk });
   }
 
-  ctx.save();
-  ctx.translate(0, -this.scroll);
-
-  /* ---- hero：选 择 对 手 的 境 界 ---- */
+  /* ---- hero：选 择 对 手 的 境 界（固定，不随列表滚动） ---- */
   const hy = L.heroTop + 14;
   ctx.font = T.serif(13, 400);
   ctx.fillStyle = T.ink2;
@@ -91,9 +89,14 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   /* ---- 用户落款 ---- */
   const uid = Store.active();
   const u = uid ? Store.find(uid) : null;
-  if (u) {
-    P.who(ctx, W * 0.5, P.baseline(hy + 18.2 + 12, 14) - 2, Store.short(u.name));
-  }
+  if (u) P.who(ctx, W * 0.5, L.whoY, Store.short(u.name));
+
+  ctx.save();
+  /* 只滚列表：hero 固定，滚到底也不会钻到页头字上 */
+  ctx.beginPath();
+  ctx.rect(0, L.listTop - 12, W, H - L.listTop + 12);
+  ctx.clip();
+  ctx.translate(0, -this.scroll);
 
   /* ---- 五档：逐个错峰 55ms 浮起 ---- */
   for (let i = 0; i < L.rows.length; i++) {
@@ -106,12 +109,15 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     ctx.restore();
   }
 
-  /* ---- 页脚 ---- */
+  /* ---- 页脚：钉在屏底，不随列表滚 ---- */
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(0, Math.min(0, H - L.contentH) - 3);
   P.foot(ctx, W, L.foot.lineTop, {
     poem: '棋 境 无 涯 · 拾 级 而 上',
     sealTop: L.foot.sealTop, verY: L.foot.verTop
   });
-
   ctx.restore();
 };
 

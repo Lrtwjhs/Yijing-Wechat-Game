@@ -34,9 +34,10 @@ Sortition.prototype.animating = function () {
 
 Sortition.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = P.headBottom(W, safeTop || 0);
-  const heroH = 24 + 33 + 12 + 17.5 + 26;
-  const whoH = Store.active() ? 12 + 20 - 16 : 0;
-  const listTop = headBottom + heroH + whoH;
+  /* 大标题 24 顶距 + 33 行高，副题再 12 起、17.5 行高 */
+  const subBottom = headBottom + 24 + 33 + 12 + 17.5;
+  const whoY = subBottom + 26;                 /* 与难度页同一尺：上 16、行高 20 */
+  const listTop = subBottom + (Store.active() ? 54 : 30);
   const sides = Games.sides(this.gameId);
   const rows = sides.map(function (s, i) {
     return { s: s, y: listTop + i * (ROW_H + ROW_GAP), h: ROW_H };
@@ -45,7 +46,7 @@ Sortition.prototype.layout = function (W, H, safeTop, safeBottom) {
   const listEnd = listTop + sides.length * (ROW_H + ROW_GAP);
   const foot = P.sidePin(listEnd, H, safeBottom, {});
   return {
-    W: W, H: H, headBottom: headBottom, listTop: listTop,
+    W: W, H: H, headBottom: headBottom, whoY: whoY, listTop: listTop,
     rows: rows, foot: foot, footTop: foot.btnTop,
     contentH: foot.bottom, maxScroll: Math.max(0, foot.bottom + (safeBottom || 0) - H)
   };
@@ -86,9 +87,7 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   const uid = Store.active();
   const u = uid ? Store.find(uid) : null;
-  if (u) {
-    P.who(ctx, W * 0.5, P.baseline(qy + 33 + 12 + 17.5 + 12, 14) - 2, Store.short(u.name));
-  }
+  if (u) P.who(ctx, W * 0.5, L.whoY, Store.short(u.name));
 
   /* ---- 两方或多方：逐个错峰浮起（App 版 srow 的 delay 为 i*60） ---- */
   for (let i = 0; i < L.rows.length; i++) {
