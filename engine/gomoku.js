@@ -253,11 +253,11 @@ function create(o) {
         applyAi(m, gen);
         return;
       }
-      /* 登临起：core 里做分层搜索，每 60ms 让出一拍，思考点动画不冻住 */
+      /* 登临起：core 里做分层搜索，每 16ms 让出一拍，思考点动画不冻住 */
       E.aiDeep(level, board.slice(), path, function (mv) {
         applyAi(mv, gen);
       }, function () { return !ended && moves === gen; });
-    }, Math.max(60, Rank.tempo(level) * 0.35));
+    }, Math.max(60, Rank.tempo(level)));
   }
 
   /* 手顺：由 history 各手的 last 复现，供开局库查书 */
