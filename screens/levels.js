@@ -125,13 +125,10 @@ Levels.prototype._row = function (ctx, W, r) {
   UI.press.around(ctx, key, x + w * 0.5, y + h * 0.5, 0.978, function () {
   P.cardRow(ctx, x, y, w, h, {});
 
-  /* 名称与说明作为一整块在行内上下居中。
-     行高 89，两行墨高约 56；原先是贴顶排的，整体下移 16 后上下各留约 16 */
-  const by = y + 16;
   /* 名称 21/700 字距 2.5 */
   ctx.font = T.serif(21, 700);
   ctx.fillStyle = T.ink;
-  const nw = UI.drawSpacedText(ctx, lv.name, x + 20, P.baseline(by + 19, 21), 2.5, 'left');
+  const nw = UI.drawSpacedText(ctx, lv.name, x + 20, P.baseline(y + 19, 21), 2.5, 'left');
 
   /* 战绩金标：gold-tint 底 + gold 字，padding 1 8，radius 8 */
   const rec = Store.levelLabel(gameId, lv.n);
@@ -139,15 +136,15 @@ Levels.prototype._row = function (ctx, W, r) {
     ctx.font = T.sans(11.5, 600);
     const rw = UI.measureSpaced(ctx, rec, 0.4);
     const bx = x + 20 + nw + 10;
-    UI.fillRoundRect(ctx, bx, by + 19 + 5, rw + 16, 18, 8, T.goldTint);
+    UI.fillRoundRect(ctx, bx, y + 19 + 5, rw + 16, 18, 8, T.goldTint);
     ctx.fillStyle = T.gold;
-    UI.drawSpacedText(ctx, rec, bx + 8, by + 19 + 18, 0.4, 'left');
+    UI.drawSpacedText(ctx, rec, bx + 8, y + 19 + 18, 0.4, 'left');
   }
 
   /* 说明 12 ink2 字距 .8 */
   ctx.font = T.sans(12, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, lv.desc, x + 20, P.baseline(by + 19 + 29.4 + 5, 12), 0.8, 'left');
+  UI.drawSpacedText(ctx, lv.desc, x + 20, P.baseline(y + 19 + 29.4 + 5, 12), 0.8, 'left');
 
   /* 右侧：汉印 36 + 圆点 5 颗 */
   const sealX = x + w - 20 - 36 - 13 - (5 * 6 + 4 * 5);

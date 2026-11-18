@@ -128,17 +128,15 @@ Sortition.prototype._row = function (ctx, W, r) {
   const bx = x + 20 + 21;
   P.badge(ctx, bx, y + h * 0.5, 42, Games.badgeOf(gameId, r.s.id));
 
-  /* 名字 + 说明：整块在行内上下居中。行高 92，两行墨高约 57，
-     原先是贴顶排的，整体下移 16 后上下各留约 17 */
+  /* 名字 + 说明 */
   const tx = x + 20 + 42 + 16;
-  const by = y + 16;
   ctx.font = T.serif(20, 700);
   ctx.fillStyle = T.ink;
-  const nw = UI.drawSpacedText(ctx, r.s.name, tx, P.baseline(by + 20, 20), 2.5, 'left');
+  const nw = UI.drawSpacedText(ctx, r.s.name, tx, P.baseline(y + 20, 20), 2.5, 'left');
 
   ctx.font = T.sans(12.5, 400);
   ctx.fillStyle = T.ink2;
-  const sy = P.baseline(by + 20 + 28 + 5, 12.5);
+  const sy = P.baseline(y + 20 + 28 + 5, 12.5);
   const dw = UI.drawSpacedText(ctx, r.s.desc, tx, sy, 0.6, 'left');
 
   /* 战绩：金色，前置细分隔线 */
