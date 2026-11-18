@@ -312,13 +312,13 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const infoParts = [];
   const sideTxt = this._sideName();
   if (sideTxt) {
-    infoParts.push({ t: sideTxt, f: T.serif(13, 400), c: T.ink, g: 0.8, sp: 7 });
-    infoParts.push({ t: '·', f: T.serif(11, 400), c: T.ink2, g: 0, sp: 7 });
+    infoParts.push({ t: sideTxt, f: T.kai(14, 500), c: T.ink, g: 0.8, sp: 7 });
+    infoParts.push({ t: '·', f: T.kai(12, 400), c: T.ink2, g: 0, sp: 7 });
   }
   /* 胜负两侧的间隔点要对称：左右各留 7，不能只留一侧；三段同字同号，只胜负着色 */
-  infoParts.push({ t: vWord, f: T.serif(13, 500), c: vColor, g: 0.8, sp: 7 });
-  infoParts.push({ t: '·', f: T.serif(11, 400), c: T.ink2, g: 0, sp: 7 });
-  infoParts.push({ t: Rank.nameOf(rec.lv) + '境', f: T.serif(13, 400), c: T.ink, g: 0.8 });
+  infoParts.push({ t: vWord, f: T.kai(14, 500), c: vColor, g: 0.8, sp: 7 });
+  infoParts.push({ t: '·', f: T.kai(12, 400), c: T.ink2, g: 0, sp: 7 });
+  infoParts.push({ t: Rank.nameOf(rec.lv) + '境', f: T.kai(14, 500), c: T.ink, g: 0.8 });
   segs(ctx, infoParts, W * 0.5, infoTop);
   segs(ctx, [
     { t: '第 ' + (this.step + 1) + ' / ' + total + ' 手', f: T.serif(12, 400), c: T.ink2, g: 0.6, sp: 6 },

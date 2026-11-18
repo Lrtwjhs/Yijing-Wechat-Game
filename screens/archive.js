@@ -1,4 +1,4 @@
-/* 弈境 · 存档 › 棋局
+﻿/* 弈境 · 存档 › 棋局
    页头题名「存档」，下接大标题「棋 局」（京华老宋体）与副题，
    再下两枚选项「存档中 / 已终局」；页头、标题、选项固定，只换中间列表。
 
@@ -264,7 +264,7 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   const isSave = this.tab === 'saves';
   const bar = this.tab === 'saves'
     ? (this.sub === 'manual' ? BAR.manual : BAR.auto)
-    : (this.sub === 'pinned' || item.pinned ? BAR.pinned : BAR.recent);
+    : (this.sub === 'pinned' ? BAR.pinned : BAR.recent);
   P.cardRow(ctx, x, y, w, ROW_H, { leftBar: bar });
 
   let acts;
@@ -274,17 +274,17 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
 
   const totalW = acts.length * 40 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
-  /* 最初的排法：按钮 40×24 在卡内竖直居中 */
-  const py = y + (ROW_H - 24) * 0.5;
+  /* 按钮 40×22 在卡内竖直居中 */
+  const py = y + 19;
   for (let i = 0; i < acts.length; i++) {
     const label = acts[i];
     const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '继续' ? 'jade' : 'neutral');
     const bx = bx0 + i * 46;
     const pk = 'ar:' + this.tab + ':' + this.sub + ':' + idx + ':' + i;
-    this._pill(ctx, bx, py, 40, 24, label, tone, pk);
+    this._pill(ctx, bx, py, 40, 22, label, tone, pk);
     this.hits.push({
       type: 'act', act: label, item: item,
-      x: bx, y: py, w: 40, h: 24, pk: pk
+      x: bx, y: py, w: 40, h: 22, pk: pk
     });
   }
 
@@ -302,12 +302,12 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   }
 
   const lineX = x + 22;
-  ctx.font = T.kai(18, 400);
+  ctx.font = T.kai(20, 400);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 12, 18), 2, 'left');
-  ctx.font = T.sans(10.5, 400);
+  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 9.4, 20), 2, 'left');
+  ctx.font = T.sans(10, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 38, 10.5), 0.4, 'left');
+  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 41.9, 10), 0, 'left');
 
   this.hits.push({ type: 'row', item: item, x: x, y: y, w: w, h: ROW_H });
 };
@@ -449,3 +449,6 @@ Archive.prototype.onDrag = function (dy, app, dx) {
 };
 
 module.exports = Archive;
+
+
+
