@@ -2000,8 +2000,8 @@ Play.prototype.drawReader = function (ctx, W, H) {
     ctx.fillStyle = T.ink2;
     const line = sideName + ' · ' + (it.mv | 0) + ' 手 · ' + Rank.nameOf(it.lv) + '境 · ' + fmtDay(it.ts);
     let txt = line;
-    while (txt.length > 4 && UI.measureSpaced(ctx, txt, 0.3) > cw - 32 - 20 - 54) txt = txt.slice(0, -1);
-    UI.drawSpacedText(ctx, txt, cx + 30, ry + 38, 0.3, 'left');
+    while (txt.length > 4 && UI.measureSpaced(ctx, txt, 0) > cw - 32 - 20 - 54) txt = txt.slice(0, -1);
+    UI.drawSpacedText(ctx, txt, cx + 30, ry + 38, 0, 'left');
     /* 右侧「读档」 */
     const pw = 40, ph = 22;
     const px = cx + cw - 16 - 12 - pw;

@@ -63,6 +63,15 @@ function drawSpacedText(ctx, text, x, y, gap, align) {
   const chars = Array.from(String(text));
   const size = fontPx(ctx);
   const total = measureSpaced(ctx, text, gap);
+  /* 无字距时整串一次画：保留数字的字偶间距与整串栅格，逐字画会让「2026-11-18」这类
+     数字串出现忽宽忽窄的错觉 */
+  if (!gap) {
+    const prevA = ctx.textAlign;
+    ctx.textAlign = align === 'center' ? 'center' : (align === 'right' ? 'right' : 'left');
+    ctx.fillText(String(text), x, y);
+    ctx.textAlign = prevA;
+    return total;
+  }
   let cx = x;
   if (align === 'center') cx = x - total * 0.5;
   else if (align === 'right') cx = x - total;
