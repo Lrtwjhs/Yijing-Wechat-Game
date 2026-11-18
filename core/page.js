@@ -5,6 +5,7 @@
 const T = require('../theme.js');
 const UI = require('../core/ui.js');
 const S = require('../core/svgpath.js');
+const XQ = require('../core/xq-side.js');
 const Persona = require('../engine/persona.js');
 
 const APP_VER = '3.3.0 Beta';
@@ -367,17 +368,21 @@ function badge(ctx, cx, cy, d, kind) {
     ctx.fill();
     ctx.shadowColor = 'transparent';
 
+    /* 内圈与圆牌同心：App 版是 inset 0 0 0 1.5px，不能像旧版那样偏左上 */
     ctx.beginPath();
-    ctx.arc(cx - 0.75, cy - 0.75, r - 0.75, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r - 0.75, 0, Math.PI * 2);
     ctx.strokeStyle = kind === 'xr' ? T.vermilion : 'rgba(38,34,31,.72)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = T.serif(Math.round(d * 0.52), 700);
-    ctx.fillStyle = kind === 'xr' ? T.vermilion : '#26221F';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(kind === 'xr' ? '帥' : '將', cx, cy + 0.5);
+    /* 帥 / 將 用 App 版 42 视窗矢量：墨迹外框居中于 (21,21)，
+       不受系统衬线字体的 ascent / descent 影响 */
+    const sc = d / 42;
+    ctx.save();
+    ctx.translate(cx - 21 * sc, cy - 21 * sc);
+    ctx.scale(sc, sc);
+    S.fillPath(ctx, kind === 'xr' ? XQ.xr : XQ.xb, kind === 'xr' ? T.vermilion : '#26221F');
+    ctx.restore();
     ctx.restore();
     return;
   }
@@ -395,7 +400,7 @@ function badge(ctx, cx, cy, d, kind) {
   ctx.fill();
   ctx.shadowColor = 'transparent';
   ctx.beginPath();
-  ctx.arc(cx - 0.75, cy - 0.75, r - 0.75, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r - 0.75, 0, Math.PI * 2);
   ctx.strokeStyle = kind === 'cw' ? 'rgba(38,34,31,.38)' : 'rgba(38,34,31,.72)';
   ctx.lineWidth = 1.5;
   ctx.stroke();

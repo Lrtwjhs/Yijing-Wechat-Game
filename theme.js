@@ -279,24 +279,32 @@ api.boardEdge = function (ctx, x, y, w, h, r, opt) {
   }
 
   if (opt.inset) {
+    /* 用「盘外一圈描边 + 阴影」做内压边：阴影被裁进盘内，四边与圆角
+       均匀过渡。旧版四条直线渐变在四角叠色，会发黑一圈，与 CSS 的
+       inset box-shadow 不是一个东西。 */
     const c = opt.inset.color;
     const b = opt.inset.blur;
-    const clear = 'rgba(0,0,0,0)';
-    let g = ctx.createLinearGradient(0, y, 0, y + b);
-    g.addColorStop(0, c); g.addColorStop(1, clear);
-    ctx.fillStyle = g; ctx.fillRect(x, y, w, b);
+    const r0 = Math.min(rr + b * 0.5, (w + b) * 0.5, (h + b) * 0.5);
+    const x0 = x - b * 0.5, y0 = y - b * 0.5, w0 = w + b, h0 = h + b;
 
-    g = ctx.createLinearGradient(0, y + h, 0, y + h - b);
-    g.addColorStop(0, c); g.addColorStop(1, clear);
-    ctx.fillStyle = g; ctx.fillRect(x, y + h - b, w, b);
-
-    g = ctx.createLinearGradient(x, 0, x + b, 0);
-    g.addColorStop(0, c); g.addColorStop(1, clear);
-    ctx.fillStyle = g; ctx.fillRect(x, y, b, h);
-
-    g = ctx.createLinearGradient(x + w, 0, x + w - b, 0);
-    g.addColorStop(0, c); g.addColorStop(1, clear);
-    ctx.fillStyle = g; ctx.fillRect(x + w - b, y, b, h);
+    ctx.beginPath();
+    ctx.moveTo(x0 + r0, y0);
+    ctx.lineTo(x0 + w0 - r0, y0);
+    ctx.arcTo(x0 + w0, y0, x0 + w0, y0 + r0, r0);
+    ctx.lineTo(x0 + w0, y0 + h0 - r0);
+    ctx.arcTo(x0 + w0, y0 + h0, x0 + w0 - r0, y0 + h0, r0);
+    ctx.lineTo(x0 + r0, y0 + h0);
+    ctx.arcTo(x0, y0 + h0, x0, y0 + h0 - r0, r0);
+    ctx.lineTo(x0, y0 + r0);
+    ctx.arcTo(x0, y0, x0 + r0, y0, r0);
+    ctx.closePath();
+    ctx.lineWidth = b;
+    ctx.strokeStyle = c;
+    ctx.shadowColor = c;
+    ctx.shadowBlur = b;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.stroke();
   }
 
   ctx.restore();

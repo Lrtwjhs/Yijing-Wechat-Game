@@ -1482,8 +1482,15 @@ const Game = (function () {
       g.font = '700 26px ' + T.SERIF;
       g.fillStyle = col;
       g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(nm, cx, cy + 1);
+      /* 按墨迹外框落笔（同 App 版 inkOf）：26px 时默认下沉 0.365em，
+         有真实墨迹框就按 ascent/descent 精确取中，避免字心偏上 */
+      g.textBaseline = 'alphabetic';
+      var tm = g.measureText ? g.measureText(nm) : null;
+      var idy = (tm && tm.actualBoundingBoxAscent != null
+        && tm.actualBoundingBoxDescent != null)
+        ? (tm.actualBoundingBoxAscent - tm.actualBoundingBoxDescent) * 0.5
+        : 26 * 0.365;
+      g.fillText(nm, cx, cy + idy);
       g.textAlign = 'left';
       g.textBaseline = 'alphabetic';
     }
