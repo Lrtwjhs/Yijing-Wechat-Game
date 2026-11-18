@@ -1,4 +1,4 @@
-/* 棋局页校验：存档中（自动十格 / 手动百局）与已终局（最近 / 存谱），
+﻿/* 棋局页校验：存档中（自动十格 / 手动百局）与已终局（最近 / 存谱），
    一页五条、居中页脚；最近与存谱两处独立，存谱时间另记。 */
 const path = require('path');
 const { createCanvas } = require('@napi-rs/canvas');
@@ -157,7 +157,7 @@ const out1 = Probe.outside(pr1.list, 375, 812, 0, 812, 0.5);
 ok(out1.length === 0, '375×812 文字不出界', out1.map(function (b) { return b.text; }).join('/'));
 ok(Probe.overlaps(pr1.list, 0.5).length === 0, '375×812 文字不叠字');
 const metas1 = pr1.list.filter(function (b) {
-  return b.size <= 11.5 && b.x0 >= 30 && b.y0 > A.L.listTop - 1 && b.y0 < A.L.listTop + 5 * 66;
+  return b.size <= 11.5 && b.x0 >= 30 && b.y0 > A.L.listTop - 1 && b.y0 < A.L.listTop + 5 * 67;
 });
 ok(metas1.length >= 5 && metas1.every(function (b) { return b.x1 < 375 - 18; }),
   '行内描述落在卡内', metas1.length);
