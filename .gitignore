@@ -19,6 +19,7 @@ _preview/mkqr.ps1
 # 设计稿脚本的中间产物（每次重跑都变，不入库）
 _preview/_auto/
 _preview/_shot/
+_preview/像素差-*.png
 
 # 测试出图（每次重跑都变，不入库）
 tests/out/
