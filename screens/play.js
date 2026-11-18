@@ -975,7 +975,9 @@ Play.prototype.drawSheet = function (ctx, W, H) {
   const aiGapTop = aiKeys.length ? 14 : 0;
   const aiGapBottom = aiKeys.length ? 12 : 14;
   const actH = 40, actGap = 16;
-  const actBlock = b.actions && b.actions.length ? (actH + actGap) : 0;
+  /* 存档区小标题：同 AI·余策 一套——上缘虚线 + 12 留白 + 11px 标题 + 8 到按钮 */
+  const secPad = 12, secGap = 8;
+  const actBlock = b.actions && b.actions.length ? (secPad + aiHeadH + secGap + actH + actGap) : 0;
   const listH = b.menu.length * (rowH + rowGap) - rowGap;
   const ch = padTop + titleH + subH + listTop + listH
     + aiGapTop + aiBodyH + aiGapBottom + actBlock + btnH + padBottom;
@@ -1122,6 +1124,34 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     const gap = 10;
     const bw = (innerW - gap * (b.actions.length - 1)) / b.actions.length;
     const ay = btnY - actGap - actH;
+    /* 存档区标题：虚线 + 11px 字距 3 的「存 档」+ 两侧 18px 朱线，与 AI·余策 同款 */
+    const headBase2 = ay - secGap - (aiHeadH - 11) * 0.5 - 11 * 0.86;
+    const dashY2 = headBase2 - 11 * 0.32;
+    ctx.save();
+    ctx.strokeStyle = T.line;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 1.5]);
+    ctx.beginPath();
+    ctx.moveTo(cx + padX, dashY2);
+    ctx.lineTo(cx + padX + innerW, dashY2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.textAlign = 'center';
+    ctx.font = T.serif(11, 400);
+    ctx.fillStyle = T.ink2;
+    const secLabel = '存 档';
+    const slw = UI.measureSpaced(ctx, secLabel, 3);
+    UI.drawSpacedText(ctx, secLabel, cx + cw * 0.5, headBase2, 3, 'center');
+    const sdx = slw * 0.5 + 8;
+    ctx.strokeStyle = T.accentLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + cw * 0.5 - sdx - 18, dashY2);
+    ctx.lineTo(cx + cw * 0.5 - sdx, dashY2);
+    ctx.moveTo(cx + cw * 0.5 + sdx, dashY2);
+    ctx.lineTo(cx + cw * 0.5 + sdx + 18, dashY2);
+    ctx.stroke();
+    ctx.textAlign = 'left';
     for (let i = 0; i < b.actions.length; i++) {
       const it = b.actions[i];
       const ax = cx + padX + i * (bw + gap);
