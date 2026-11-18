@@ -64,13 +64,52 @@ function drawSpacedText(ctx, text, x, y, gap, align) {
   const size = fontPx(ctx);
   const total = measureSpaced(ctx, text, gap);
   /* 无字距时整串一次画：保留数字的字偶间距与整串栅格，逐字画会让「2026-11-18」这类
-     数字串出现忽宽忽窄的错觉 */
+     数字串出现忽宽忽窄的错觉。含冒号时按冒号切段：字体里冒号右边界过窄，后一位数字
+     会贴上来（时间「23:00」看着像重叠），每段整体绘制、段间补 0.8px */
   if (!gap) {
+    const s = String(text);
     const prevA = ctx.textAlign;
-    ctx.textAlign = align === 'center' ? 'center' : (align === 'right' ? 'right' : 'left');
-    ctx.fillText(String(text), x, y);
+    if (s.indexOf(':') < 0) {
+      ctx.textAlign = align === 'center' ? 'center' : (align === 'right' ? 'right' : 'left');
+      ctx.fillText(s, x, y);
+      ctx.textAlign = prevA;
+      return total;
+    }
+    const segs = [];
+    let rest = s;
+    while (rest.length) {
+      const k = rest.indexOf(':');
+      if (k < 0) { segs.push(rest); break; }
+      if (k > 0) segs.push(rest.slice(0, k));
+      segs.push(':');
+      rest = rest.slice(k + 1);
+    }
+    /* 冒号单独占一格：真机上小字号冒号的右边界几乎为零，后一位数字会贴上去。
+       这里给它至少 0.34em 的槽位、两侧各留 0.5px，槽内居中 */
+    const colonCell = Math.max(ctx.measureText(':').width, size * 0.34);
+    const colonGap = 0.5;
+    const colonAdv = colonCell + colonGap * 2;
+    let w = 0;
+    for (let i = 0; i < segs.length; i++) {
+      if (segs[i] === ':') w += colonAdv;
+      else w += ctx.measureText(segs[i]).width;
+    }
+    let cx = x;
+    if (align === 'center') cx = x - w * 0.5;
+    else if (align === 'right') cx = x - w;
+    ctx.textAlign = 'left';
+    for (let i = 0; i < segs.length; i++) {
+      if (segs[i] === ':') {
+        const cw2 = ctx.measureText(':').width;
+        ctx.fillText(':', cx + colonGap + (colonCell - cw2) * 0.5, y);
+        cx += colonAdv;
+      } else {
+        ctx.fillText(segs[i], cx, y);
+        cx += ctx.measureText(segs[i]).width;
+      }
+    }
     ctx.textAlign = prevA;
-    return total;
+    return w;
   }
   let cx = x;
   if (align === 'center') cx = x - total * 0.5;
