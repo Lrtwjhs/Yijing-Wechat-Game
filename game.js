@@ -17,6 +17,9 @@ const Share = require('./core/share.js');
 const ShareCard = require('./core/sharecard.js');
 const Selfcheck = require('./core/selfcheck.js');
 
+/* 开机清一遍残留：不属于现存账号的存档、棋谱、流水全部删掉 */
+Store.sweep();
+
 /* ---------- 画布与屏幕参数 ---------- */
 const canvas = wx.createCanvas();
 const ctx = canvas.getContext('2d');

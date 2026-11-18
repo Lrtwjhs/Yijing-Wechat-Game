@@ -149,9 +149,11 @@ p.replaySave();
 const saved = Replay.list(ub.user.id);
 ok(saved.length === 1, '终局入库一局', saved.length);
 ok(!!p.replayId && p.replayId === saved[0].id, '对局记住本局棋谱 id', p.replayId);
-ok(saved[0] && saved[0].steps.length >= 2 && saved[0].n >= 1, '入库带棋谱与手数',
-  saved[0] && (saved[0].steps.length + ' 步 / ' + saved[0].n + ' 手'));
-ok(saved[0] && saved[0].res === 'win', '胜负随流水一起入库', saved[0] && saved[0].res);
+ok(saved[0] && saved[0].steps === undefined, '列表只给索引，不带整册快照');
+const savedRec = Replay.find(ub.user.id, saved[0].id);
+ok(!!savedRec && savedRec.steps.length >= 2 && savedRec.n >= 1, '入库带棋谱与手数',
+  savedRec && (savedRec.steps.length + ' 步 / ' + savedRec.n + ' 手'));
+ok(!!savedRec && savedRec.res === 'win', '胜负随流水一起入库', savedRec && savedRec.res);
 ok(saved[0] && saved[0].pinned === false, '新入库的默认未收藏');
 
 /* ---- 三·补、查看战局后：复盘回放 / 棋谱存档 / 重开 ---- */
@@ -168,13 +170,13 @@ function endBtn(id) {
 const bReplay = endBtn('endReplay');
 const bArch = endBtn('endArchive');
 const bRestart = endBtn('endRestart');
-ok(!!bReplay && !!bArch && !!bRestart, '棋面底部有复盘回放 / 棋谱存档 / 重开',
+ok(!!bReplay && !!bArch && !!bRestart, '棋面底部有复盘回放 / 棋局存谱 / 重开',
   (p.L.btns || []).map(function (b) { return b.id; }).join(','));
 p.onTap(bArch.x + bArch.w * 0.5, bArch.y + bArch.h * 0.5);
 ok(p.overPinned && Replay.pinned(ub.user.id).length === 1, '棋谱存档把本局移入存谱',
   Replay.pinned(ub.user.id).length);
 p.draw(g, 375, 812, 44, 34);
-ok(endBtn('endArchive').on === false && endBtn('endArchive').label === '已存档',
+ok(endBtn('endArchive').on === false && endBtn('endArchive').label === '已存谱',
   '存过之后按钮置灰并改名');
 p.onTap(bArch.x + bArch.w * 0.5, bArch.y + bArch.h * 0.5);
 ok(Replay.pinned(ub.user.id).length === 1, '再点不重复存', Replay.pinned(ub.user.id).length);
@@ -205,7 +207,7 @@ const ctrlHit = rv.hits.filter(function (h) { return h.type === 'ctrl'; })[0];
 ok(!!poem && !!ctrlHit && ctrlHit.y + ctrlHit.h <= poem.y0 + 1, '控制条落在落款上方',
   poem ? ('控制条底 ' + (ctrlHit.y + ctrlHit.h) + ' / 落款顶 ' + poem.y0) : '未找到落款');
 ok(!!rv.engine, '回放建起了引擎');
-const st0 = Replay.unpack(saved[0].steps[0]);
+const st0 = Replay.unpack(savedRec.steps[0]);
 ok(JSON.stringify(rv.engine.snapshot().bd) === JSON.stringify(st0.bd), '回放首帧与棋谱同一局面');
 
 /* ---- 四·补〇、信息区两行与分段着色 ---- */
@@ -248,7 +250,7 @@ rv.rec.res = saved[0].res;
 
 const before = rv.step;
 rv._step(1);
-ok(rv.step === Math.min(before + 1, saved[0].steps.length - 1), '下一手能前进', rv.step);
+ok(rv.step === Math.min(before + 1, savedRec.steps.length - 1), '下一手能前进', rv.step);
 rv._step(-1);
 ok(rv.step === 0, '上一手能回退', rv.step);
 rv._step(-5);
@@ -306,14 +308,12 @@ pc.over = { result: 'win', why: '将死' };
 pc.startedAt = Date.now() - 3000;
 pc.replaySave();
 const csaved = Replay.list(uc.user.id);
-/* 手动把快照改成 AI 回合，模拟「存档时轮到 AI」 */
-const raw = Replay.unpack(csaved[0].steps[csaved[0].steps.length - 1]);
+/* 手动把末帧改成 AI 回合，模拟「存档时轮到 AI」：改完按原 id 重推一局 */
+const crec = Replay.find(uc.user.id, csaved[0].id);
+const raw = Replay.unpack(crec.steps[crec.steps.length - 1]);
 raw.turn = 0;
-csaved[0].steps[csaved[0].steps.length - 1] = Replay.pack(raw);
-const store2 = {};
-store2[Replay.KEY] = {};
-store2[Replay.KEY][uc.user.id] = csaved;
-store[Replay.KEY] = store2[Replay.KEY];
+crec.steps[crec.steps.length - 1] = Replay.pack(raw);
+Replay.push(crec, uc.user.id);
 
 const rc = new Review(app, uc.user.id, csaved[0].id);
 const fp = rc.engine.snapshot().bd.join(',');

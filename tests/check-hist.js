@@ -84,20 +84,20 @@ ok(capped.length === Hist.MAX, '每人截到 ' + Hist.MAX + ' 条', capped.lengt
 ok(capped[capped.length - 1].ts === 1000 + Hist.MAX + 4, '留最新的一条', capped[capped.length - 1].ts);
 ok(capped[0].ts === 1000 + Hist.MAX + 5 - Hist.MAX, '最旧的被挤掉', capped[0].ts);
 
-/* ---- 七、写入者的记录被截，别人的不动（App 版 trim 只处理当前账号） ---- */
+/* ---- 七、读时裁旧：写入者与别人的超额旧档都压回新口径 ---- */
 const b = Store.add('第二人');
 const u2 = b.user.id;
 const a = {};
 a[u2] = [];
 a[uid] = [];
-const N2 = 1200;                     /* 低于全机上限，专测「只截写入者」 */
+const N2 = 1200;                     /* 低于全机上限，专测每人上限 */
 for (let i = 0; i < N2; i++) a[u2].push({ ts: 5000 + i, game: 'go', side: 'black', lv: 2, res: 'win', why: '数子', n: 100, dur: 600 });
 for (let i = 0; i < N2; i++) a[uid].push({ ts: 9000 + i, game: 'go', side: 'black', lv: 2, res: 'loss', why: '数子', n: 100, dur: 600 });
 store[Hist.KEY] = a;
 Hist.push({ ts: 99999, game: 'go', side: 'black', lv: 2, res: 'win', why: '数子', n: 1, dur: 1 }, uid);
 ok(Hist.list(uid).length === Hist.MAX, '存入者截到 ' + Hist.MAX + ' 条', Hist.list(uid).length);
-ok(Hist.list(u2).length === N2, '别人的记录不被动', Hist.list(u2).length);
-ok(Hist.count() === Hist.MAX + N2, '总数 ' + (Hist.MAX + N2), Hist.count());
+ok(Hist.list(u2).length === Hist.MAX, '别人的超额旧档也按新口径裁到 ' + Hist.MAX, Hist.list(u2).length);
+ok(Hist.count() === Hist.MAX * 2, '总数 ' + (Hist.MAX * 2), Hist.count());
 
 /* ---- 八、全机上限（五人各 600，一次写入触发） ---- */
 const many = {};

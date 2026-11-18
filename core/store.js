@@ -4,12 +4,13 @@
 
 const KEY_USERS = 'yj_users_v1';
 const KEY_STATS = 'yj_stats_v2';
-const MAX = 5;
+const MAX = 3;
 const RESERVED = ['访客', '无迹访客', '游客', '电脑', 'ai', 'guest'];
 
 /* 流水独立成模块；hist 不反过来依赖 store，故无循环 require */
 const Hist = require('./hist.js');
 const Replay = require('./replay.js');
+const Saves = require('./saves.js');
 
 function read(key, fallback) {
   try {
@@ -141,7 +142,7 @@ function add(name) {
   const v = validate(name);
   if (!v.ok) return v;
   const d = loadUsers();
-  if (d.list.length >= MAX) return { ok: false, msg: '最多 5 位账号，请先删除一位' };
+  if (d.list.length >= MAX) return { ok: false, msg: '最多 3 位账号，请先删除一位' };
   const u = { id: genId(), name: v.name, at: Date.now() };
   d.list.push(u);
   write(KEY_USERS, d);
@@ -157,6 +158,7 @@ function remove(id) {
   write(KEY_USERS, d);
   dropStats(id);
   try { wx.removeStorageSync(savePrefix(id)); } catch (e) {}
+  Saves.dropAll(id);  /* 自动档每格一 key、手动档一 key，都要一并清掉 */
   Replay.drop(id);    /* 棋谱一并清掉，否则会一直占着全机的棋谱配额 */
   Hist.drop(id);      /* 流水一并清掉，同 App 版 deleteUser */
 }
@@ -193,6 +195,7 @@ function pruneLong() {
   for (let k = 0; k < gone.length; k++) {
     dropStats(gone[k]);
     try { wx.removeStorageSync(savePrefix(gone[k])); } catch (e) {}
+    Saves.dropAll(gone[k]);
     Replay.drop(gone[k]);
     Hist.drop(gone[k]);
   }
@@ -200,6 +203,45 @@ function pruneLong() {
 }
 
 function savePrefix(uid) { return 'yj_save_u_' + uid; }
+
+/* ---------- 开机清残留 ----------
+   只认「按账号存放」的前缀；key 名里找不到任何一个现存 uid，就是孤儿，直接删。
+   这样删号漏掉的格子、开发机上的测试账号、旧版本前缀都会自己消失。 */
+const USER_KEY_PREFIXES = [
+  'yj_auto_v3_', 'yj_auto_v2_', 'yj_save_v1_', 'yj_man_v2_',
+  'yj_rep_idx_', 'yj_rep_', 'yj_auto_idx_', 'yj_man_idx_', 'yj_save_mig_v3|'
+];
+
+function sweep() {
+  let ks = [];
+  try { ks = (wx.getStorageInfoSync() || {}).keys || []; } catch (e) { return 0; }
+  const alive = loadUsers().list.map(function (u) { return u.id; });
+  let n = 0;
+  for (let i = 0; i < ks.length; i++) {
+    const k = ks[i];
+    let ours = false;
+    for (let j = 0; j < USER_KEY_PREFIXES.length; j++) {
+      if (k.indexOf(USER_KEY_PREFIXES[j]) === 0) { ours = true; break; }
+    }
+    if (!ours) continue;
+    let hit = false;
+    for (let j = 0; j < alive.length; j++) {
+      if (k.indexOf(alive[j]) >= 0) { hit = true; break; }
+    }
+    if (hit) continue;
+    try { wx.removeStorageSync(k); n++; } catch (e) {}
+  }
+  /* 流水共用一个全局 key，按 uid 剔除不在册的段落 */
+  const h = read('yj_hist_v1', null);
+  if (h && typeof h === 'object') {
+    let changed = false;
+    for (const u in h) {
+      if (alive.indexOf(u) < 0) { delete h[u]; changed = true; }
+    }
+    if (changed) { write('yj_hist_v1', h); n++; }
+  }
+  return n;
+}
 
 /* ---------- 战绩 ---------- */
 let statsCache = null;
@@ -291,6 +333,7 @@ module.exports = {
   rename: rename,
   short: short,
   pruneLong: pruneLong,
+  sweep: sweep,
   record: record,
   label: label,
   levelLabel: levelLabel,

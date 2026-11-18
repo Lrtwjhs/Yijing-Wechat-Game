@@ -12,6 +12,13 @@ dist/
 # 开发者工具产出的真机预览码（每次 build 都变，不入库）
 _preview/qr.png
 _preview/qr-info.json
+_preview/preview-qr.png
+_preview/cli-log.txt
+_preview/mkqr.ps1
+
+# 设计稿脚本的中间产物（每次重跑都变，不入库）
+_preview/_auto/
+_preview/_shot/
 
 # 测试出图（每次重跑都变，不入库）
 tests/out/

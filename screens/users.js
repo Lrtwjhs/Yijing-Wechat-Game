@@ -1,6 +1,6 @@
 /* 弈境 · 用户页（小游戏 Canvas 屏）
    对自 App 版 shell.js renderUsers + index.html 的 .uhero / .usec / .lrow / .uadd / .ucur。
-   账号上限 5 位、名字 7 字、访客不记账，规则全部沿用 core/store.js。 */
+   账号上限 3 位、名字 7 字、访客不记账，规则全部沿用 core/store.js。 */
 
 const T = require('../theme.js');
 const UI = require('../core/ui.js');

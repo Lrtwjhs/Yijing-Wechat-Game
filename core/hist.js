@@ -1,7 +1,8 @@
 /* 弈境 · 终局流水（对自 App 版 shell.js 的 Hist）
    只写不读：眼下没有任何界面消费它，留底给将来的「最近对局」。
-   容量取每人 500 条、全机 2500 条：比 App 版的 1000/5000 各减半，
-   够翻很久，又把每局终局的整串回写压到一半以内。
+   容量取每人 200 条、全机 1000 条：一人一年也就两三百局，足够翻，
+   又不必为一个没人读的流水长期占着存储。
+   读取时顺手裁旧：旧版本留下的 500 条会在第一次读到时压到 200。
 
    字段与 App 版一字不差，方便日后直接把两端的流水并到一起：
      ts    终局时刻（毫秒）
@@ -14,16 +15,20 @@
      dur   本局时长（秒） */
 
 const KEY = 'yj_hist_v1';
-const MAX = 500;       /* 每人 */
-const TOTAL = 2500;    /* 全机 */
+const MAX = 200;       /* 每人 */
+const TOTAL = 1000;    /* 全机 */
 
 function all() {
+  let a;
   try {
     const v = wx.getStorageSync(KEY);
-    return (v && typeof v === 'object') ? v : {};
+    a = (v && typeof v === 'object') ? v : {};
   } catch (e) {
     return {};
   }
+  /* 读时裁旧：超额的旧档在这里压回新口径，只写一次 */
+  if (trimAll(a)) save(a);
+  return a;
 }
 
 function save(a) {
@@ -39,19 +44,28 @@ function arrOf(a, uid) {
   return arr;
 }
 
-function trim(a, uid) {
+/* 每人裁到 MAX、全机裁到 TOTAL；有改动返回 true（调用方负责回写） */
+function trimAll(a) {
+  let changed = false;
   for (const u in a) {
-    if (Object.prototype.toString.call(a[u]) !== '[object Array]') a[u] = [];
+    const arr = a[u];
+    if (Object.prototype.toString.call(arr) !== '[object Array]') {
+      a[u] = [];
+      changed = true;
+      continue;
+    }
+    if (arr.length > MAX) {
+      arr.splice(0, arr.length - MAX);
+      changed = true;
+    }
   }
-  const mine = a[uid];
-  if (mine && mine.length > MAX) mine.splice(0, mine.length - MAX);
 
   /* 全机超限：按时间保留最新 TOTAL 条 */
   const rows = [];
   for (const u in a) {
     for (let i = 0; i < a[u].length; i++) rows.push({ u: u, i: i, ts: a[u][i].ts || 0 });
   }
-  if (rows.length <= TOTAL) return;
+  if (rows.length <= TOTAL) return changed;
   rows.sort(function (x, y) { return y.ts - x.ts; });
   const keep = {};
   for (let i = 0; i < TOTAL; i++) keep[rows[i].u + '#' + rows[i].i] = true;
@@ -60,6 +74,7 @@ function trim(a, uid) {
     for (let i = 0; i < src.length; i++) if (keep[u + '#' + i]) out.push(src[i]);
     a[u] = out;
   }
+  return true;
 }
 
 /* 记一条：uid 为空（访客）直接丢弃，与战绩口径一致 */
@@ -69,12 +84,12 @@ function push(rec, uid) {
   const arr = arrOf(a, uid);
   if (!arr) return false;
   arr.push(rec);
-  trim(a, uid);
+  trimAll(a);
   save(a);
   return true;
 }
 
-/* 只看不写：给测试与将来的复盘页用 */
+/* 只看不写：给测试与将来的复盘页用（读时已裁旧） */
 function list(uid) {
   const a = all();
   const arr = a[uid];

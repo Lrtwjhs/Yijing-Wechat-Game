@@ -6,6 +6,7 @@
          v2 键是「棋种|执子」十格（丢掉难度），按存档自带的 lv 归位，缺省入微境。 */
 
 const MOD = require('./games.js');
+const Budget = require('./budget.js');
 
 const AUTO_PREFIX = 'yj_auto_v3_';
 const V2_PREFIX = 'yj_auto_v2_';
@@ -108,11 +109,18 @@ function addManual(uid, snap, meta) {
   const arr = listManual(uid);
   if (arr.length >= MAX_MANUAL) return { ok: false, msg: '手动存档已满 ' + MAX_MANUAL + ' 局' };
   const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  arr.unshift({
+  const rec = {
     id: id, game: meta.game, side: meta.side, lv: meta.lv,
     mv: snap.mv | 0, ts: Date.now(), snap: snap
-  });
-  if (!write(MANUAL_KEY + uid, arr.slice(0, MAX_MANUAL))) return { ok: false, msg: '存储空间不足' };
+  };
+  /* 每人 3.1MB：这一册写下去是否还装得下 */
+  if (!Budget.fits(uid, JSON.stringify(rec).length + 16)) {
+    return { ok: false, code: 'full', msg: '存储空间不足，删几册再存' };
+  }
+  arr.unshift(rec);
+  if (!write(MANUAL_KEY + uid, arr.slice(0, MAX_MANUAL))) {
+    return { ok: false, code: 'io', msg: '存储写入失败 · 异常暂时不可写 · 请稍后重试' };
+  }
   return { ok: true, id: id, n: arr.length };
 }
 
@@ -124,6 +132,35 @@ function removeManual(uid, id) {
 
 function countManual(uid) { return listManual(uid).length; }
 
+/* 删账号时清掉它名下所有存档：自动档每格一 key、手动档、迁移标记与索引 */
+function dropAll(uid) {
+  if (!uid) return;
+  const ks = keyNames();
+  const bases = [
+    AUTO_PREFIX + keyOf(uid) + '|',
+    V2_PREFIX + keyOf(uid) + '|',
+    LEGACY_PREFIX + keyOf(uid) + '|'
+  ];
+  for (let i = 0; i < ks.length; i++) {
+    for (let j = 0; j < bases.length; j++) {
+      if (ks[i].indexOf(bases[j]) === 0) { drop(ks[i]); break; }
+    }
+  }
+  drop(MANUAL_KEY + uid);
+  drop('yj_auto_idx_' + uid);
+  drop('yj_man_idx_' + uid);
+  drop(MIGRATED_KEY + '|' + uid);
+}
+
+function keyNames() {
+  try {
+    const i = wx.getStorageInfoSync();
+    return (i && i.keys) || [];
+  } catch (e) {
+    return [];
+  }
+}
+
 module.exports = {
   MAX_MANUAL: MAX_MANUAL,
   autoKey: autoKey,
@@ -133,5 +170,6 @@ module.exports = {
   addManual: addManual,
   removeManual: removeManual,
   countManual: countManual,
+  dropAll: dropAll,
   migrate: migrate
 };

@@ -32,6 +32,7 @@ function Play(app, gameId, opts) {
   this.over = null;        /* { title, sub, result } */
   this.overBorn = 0;       /* 结算卡入场动效起点 */
   this.askBox = null;      /* { title, msg, okText, onOk, cancelText } */
+  this.full = null;        /* 存储已满弹窗：{ ctx:'saves'|'done', tab, page, retry, after } */
   this.askBorn = 0;        /* 浮层入场动效起点（遮罩淡入 + 卡片上浮） */
   this.pendingAsk = null;  /* 礼数面板开着时，对手已定的礼数先挂起，收面板后再露窗 */
   this.mood = { m: 0, s: null, still: 0, play: 2 };
@@ -383,24 +384,50 @@ Play.prototype.replaySnap = function () {
   if (this.steps.length >= 500) return;      /* 长局兜底，防单局把存储写爆 */
   try { this.steps.push(Replay.pack(this.engine.snapshot())); } catch (e) {}
 };
+/* 一局的棋谱记录：重试时沿用同一份（push 会把 id 回写到 rec 上，重复推是覆盖不是新增） */
+Play.prototype._replayRec = function () {
+  let n = 0;
+  try { n = this.engine && this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { n = 0; }
+  return {
+    ts: Date.now(),
+    game: this.gameId,
+    side: this.side,
+    lv: this.levelN,
+    res: this.over ? this.over.result : '',
+    why: (this.over && this.over.why) || '终局',
+    n: n,
+    dur: this.startedAt ? Math.max(0, Math.round((Date.now() - this.startedAt) / 1000)) : 0,
+    steps: this.steps.slice()
+  };
+};
+
+Play.prototype._pushReplay = function (rec) {
+  rec = rec || this._replayRec();
+  const uid = Store.active();
+  if (!uid) return false;
+  const id = Replay.push(rec, uid);
+  if (!id) return false;
+  this.replayId = id;
+  this.overPinned = false;
+  return true;
+};
+
+/* 终局入库；写不下（配额或写盘异常）都开「存储已满」 */
 Play.prototype.replaySave = function () {
   try {
-    let n = 0;
-    try { n = this.engine && this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { n = 0; }
-    this.replayId = Replay.push({
-      ts: Date.now(),
-      game: this.gameId,
-      side: this.side,
-      lv: this.levelN,
-      res: this.over ? this.over.result : '',
-      why: (this.over && this.over.why) || '终局',
-      n: n,
-      dur: this.startedAt ? Math.max(0, Math.round((Date.now() - this.startedAt) / 1000)) : 0,
-      steps: this.steps.slice()
-    }, Store.active()) || '';
-    this.overPinned = false;
+    const rec = this._replayRec();
+    if (this._pushReplay(rec)) return true;
+    if (!Store.active()) return false;
+    const self = this;
+    this.openFull('done', 'recent', function () {
+      const ok = self._pushReplay(rec) === true;
+      self._fullIO = !ok && Replay.error() === 'io';
+      return ok;
+    });
+    return false;
   } catch (e) {
     this.replayId = '';
+    return false;
   }
 };
 
@@ -417,8 +444,9 @@ Play.prototype.hasSave = function () {
 };
 
 /* ---------- 存档 ---------- */
-Play.prototype.saveNow = function () {
-  if (!this.engine || !this.engine.snapshot) return;
+/* 真正写盘：失败时记下是不是微信写盘异常（异常我们解决不了，只提示后照常走） */
+Play.prototype._writeSave = function () {
+  if (!this.engine || !this.engine.snapshot) return false;
   try {
     wx.setStorageSync(this.saveKey(), {
       e: this.engine.snapshot(),
@@ -429,7 +457,34 @@ Play.prototype.saveNow = function () {
       t: this.startedAt,       /* 起手时刻：续弈后流水时长接着算（同 App 版存档的 t） */
       ts: Date.now()           /* 落档时刻，与 t 语义不同，别混 */
     });
-  } catch (e) {}
+    this._saveIO = false;
+    return true;
+  } catch (e) {
+    this._saveIO = true;
+    return false;
+  }
+};
+
+/* 自动存档：每落一手都写。
+   写不下（配额或微信写盘异常）一律开「存储已满」：删旧局往往正是解药；
+   删完重试仍失败，才按异常提示一句。after 挂在重试成功后执行。 */
+Play.prototype.saveNow = function (after) {
+  if (!this.engine || !this.engine.snapshot) return false;
+  if (this._writeSave()) {
+    if (after) after();
+    return true;
+  }
+  if (!Store.active()) {          /* 访客不落档，也没什么可删，照常往下走 */
+    if (after) after();
+    return false;
+  }
+  const self = this;
+  this.openFull('saves', 'auto', function () {
+    const ok = self._writeSave();
+    self._fullIO = !ok && self._saveIO;
+    return ok;
+  }, after);
+  return false;
 };
 
 Play.prototype.clearSave = function () {
@@ -598,7 +653,7 @@ Play.prototype.getBtns = function () {
     const canPin = !!Store.active() && !!this.replayId && !this.overPinned;
     return [
       { id: 'endReplay', label: '复盘回放', on: !!Store.active() && !!this.replayId, tone: 'gold' },
-      { id: 'endArchive', label: this.overPinned ? '已存档' : '棋谱存档', on: canPin, tone: 'jade' },
+      { id: 'endArchive', label: this.overPinned ? '已存谱' : '棋局存谱', on: canPin, tone: 'jade' },
       { id: 'endRestart', label: '重开', on: true }
     ];
   }
@@ -757,6 +812,7 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   if (this.over && !this.overClosed) this.drawOver(ctx, W, H);
   if (this.analysis) this.drawAnalysis(ctx, W, H);
   if (this.reader) this.drawReader(ctx, W, H);
+  if (this.full) this.drawFull(ctx, W, H);
   if (this.askBox) {
     if (!this.askBorn) this.askBorn = Date.now();   /* 入场动效起点：关掉即清零，下次重起 */
     if (this.askBox.menu) this.drawSheet(ctx, W, H);
@@ -1263,9 +1319,9 @@ Play.prototype.drawAsk = function (ctx, W, H) {
     const ox = single ? lx : rx;
     const ow = single ? innerW : bw;
     this.askOk = { x: ox, y: btnY, w: ow, h: btnH };
-    UI.fillRoundRect(ctx, ox, btnY, ow, btnH, 13, T.jade);
+    UI.fillRoundRect(ctx, ox, btnY, ow, btnH, 13, b.danger ? T.accent : T.jade);
     ctx.font = T.sans(14, 400);
-    ctx.fillStyle = T.jadeInk;
+    ctx.fillStyle = b.danger ? T.card : T.jadeInk;
     UI.drawSpacedText(ctx, b.okText || '确定', ox + ow * 0.5, btnY + 28, 2, 'center');
   } else {
     UI.strokeRoundRect(ctx, rx, btnY, bw, btnH, 13, T.line, 1);
@@ -1663,6 +1719,8 @@ Play.prototype.pressAt = function (x, y) {
     return null;      /* 二次确认浮层：App 版 .cbtn2 无 :active，不缩 */
   }
 
+  if (this.full) return null;   /* 存储已满：模态，不给按压态 */
+
   const hs = this.hits || [];
   if (this.over && !this.overClosed) {
     if (inRect(x, y, this.overReview)) return { pk: 'rbtn:review' };
@@ -1710,6 +1768,9 @@ Play.prototype.onTap = function (x, y) {
 
   /* 二次确认 / 礼数菜单压在最上层：终局后仍可开礼数，故先于结算卡判定 */
   if (this.askBox) return this.tapAsk(x, y);
+
+  /* 存储已满：删除走二次确认，确认后立刻重试刚才那次写入 */
+  if (this.full) return this.tapFull(x, y);
 
   /* 结算卡优先；收起之后走正常入口，但棋面仍冻结（见末尾） */
   if (this.over && !this.overClosed) {
@@ -1914,9 +1975,18 @@ Play.prototype.saveManual = function () {
     ts: Date.now()
   };
   const r = Saves.addManual(uid, snap, { game: this.gameId, side: this.side, lv: this.levelN });
-  this.app.toast(r.ok
-    ? ('当前已存入手动存档 · ' + r.n + ' / ' + Saves.MAX_MANUAL)
-    : (r.msg || '存档未成'));
+  if (r.ok) {
+    this.app.toast('当前已存入手动存档 · ' + r.n + ' / ' + Saves.MAX_MANUAL);
+    return;
+  }
+  this.app.toast(r.msg || '存档未成');
+  /* 满 100、超配额或写盘异常：都开「存储已满」，删一册往往就能腾出位置 */
+  const self = this;
+  this.openFull('saves', 'manual', function () {
+    const rr = Saves.addManual(uid, snap, { game: self.gameId, side: self.side, lv: self.levelN });
+    self._fullIO = !rr.ok && rr.code === 'io';
+    return rr.ok;
+  });
 };
 
 Play.prototype.readerList = function () {
@@ -1940,7 +2010,7 @@ Play.prototype.drawReader = function (ctx, W, H) {
   const cw = Math.min(W * 0.88, 340);
   const from = this.reader.page * 5;
   const rowCount = Math.min(5, Math.max(1, items.length - from));
-  const ch = 112 + rowCount * 58 + 96;
+  const ch = 101 + rowCount * 57 + 91;
   const cx = (W - cw) * 0.5;
   const cy = Math.max(58, (H - ch) * 0.5);
   ctx.save();
@@ -1976,8 +2046,8 @@ Play.prototype.drawReader = function (ctx, W, H) {
     tx += 60;
   }
 
-  const rowH = 52, gap = 6;
-  let ry = cy + 112;
+  const rowH = 52, gap = 5;
+  let ry = cy + 101;
   const rows = items.slice(from, from + 5);
   for (let i = 0; i < rows.length; i++) {
     const it = rows[i];
@@ -2025,17 +2095,17 @@ Play.prototype.drawReader = function (ctx, W, H) {
     ctx.globalAlpha = 1;
   }
 
-  /* 页脚：居中对称 */
-  const py = ry + 16;
+  /* 页脚：末行下沿 +10 起 24 高的分页行（基线在行中偏下），再 +10 接按钮 */
+  const py = ry + 21;
   ctx.textAlign = 'center';
   ctx.font = T.serif(10.5, 400);
   ctx.fillStyle = T.ink2;
   const pageTxt = '共 ' + items.length + ' 局 · 第 ' + (this.reader.page + 1) + ' / ' + pages + ' 页';
   UI.drawSpacedText(ctx, pageTxt, cx + cw * 0.5, py, 0.6, 'center');
-  /* 圆钮按文字实际宽度定位：左右各留 14px，圆心再比基线高 4（贴着字的视觉中线），
+  /* 圆钮按文字实际宽度定位：左右各留 12px，圆心再比基线高 4（贴着字的视觉中线），
      这样窄屏和位数变化都不会顶到字 */
   const tw = UI.measureSpaced(ctx, pageTxt, 0.6);
-  const rr = 14, gapP = 14;
+  const rr = 12, gapP = 12;
   const pcx = cx + cw * 0.5 - tw * 0.5 - gapP - rr;
   const ncx = cx + cw * 0.5 + tw * 0.5 + gapP + rr;
   this.readerRects.prev = { x: pcx - rr, y: py - 4 - rr, w: rr * 2, h: rr * 2 };
@@ -2044,8 +2114,8 @@ Play.prototype.drawReader = function (ctx, W, H) {
   this._readerArrow(ctx, this.readerRects.prev, -1, prevOn);
   this._readerArrow(ctx, this.readerRects.next, 1, nextOn);
 
-  /* 取消 */
-  const by = cy + ch - 56;
+  /* 取消：距卡片底部 14 */
+  const by = cy + ch - 52;
   UI.strokeRoundRect(ctx, cx + 16, by, cw - 32, 38, 11, T.line, 1);
   ctx.font = T.serif(12.5, 400);
   ctx.fillStyle = T.ink2;
@@ -2109,14 +2179,319 @@ Play.prototype.tapReader = function (x, y) {
   return true;
 };
 
+/* ---------- 存储已满 ----------
+   自动 / 手动存档、终局棋谱、存谱写不下时开这一扇：
+   与「读取存档」同几何，两页列表把「读档」换成朱红「删除」。
+   删除走二次确认；确认后先把那一条删掉，再立刻重试刚才失败的写入。 */
+Play.prototype.openFull = function (ctx, tab, retry, after) {
+  if (this.full) return;      /* 已经开着：先让用户处理，不叠第二扇 */
+  /* 子页键：man / auto / recent / pinned（外部传 manual 也收成 man） */
+  let t = tab || (ctx === 'done' ? 'recent' : 'auto');
+  if (t === 'manual') t = 'man';
+  this.full = {
+    ctx: ctx === 'done' ? 'done' : 'saves',
+    tab: t,
+    page: 0,
+    retry: retry || null,
+    after: after || null     /* 重试成功后才执行的后续动作（离开 / 读档） */
+  };
+  this.app.invalidate();
+};
+
+Play.prototype.fullTabs = function () {
+  return (this.full && this.full.ctx === 'done')
+    ? [{ k: 'recent', t: '最 近' }, { k: 'pinned', t: '存 谱' }]
+    : [{ k: 'auto', t: '自 动' }, { k: 'man', t: '手 动' }];
+};
+
+Play.prototype.fullList = function () {
+  const uid = Store.active();
+  if (!uid || !this.full) return [];
+  if (this.full.ctx === 'done') {
+    return this.full.tab === 'pinned' ? Replay.pinned(uid) : Replay.recent(uid);
+  }
+  return this.full.tab === 'man' ? Saves.listManual(uid) : Saves.listAuto(uid);
+};
+
+Play.prototype.fullName = function (it) {
+  const mod = GAMES[it.game];
+  return (mod && mod.name) || '对局';
+};
+
+Play.prototype.fullSide = function (it) {
+  if (it.sideName) return it.sideName;
+  const mod = GAMES[it.game];
+  const sides = (mod && mod.sides) || [];
+  for (let i = 0; i < sides.length; i++) if (sides[i].id === it.side) return sides[i].name;
+  return '';
+};
+
+Play.prototype.fullLine = function (it) {
+  const sd = this.fullSide(it);
+  if (this.full.ctx === 'saves') {
+    return (sd ? sd + ' · ' : '') + (it.mv | 0) + ' 手 · ' +
+      Rank.nameOf(it.lv) + '境 · ' + fmtDay(it.ts);
+  }
+  const at = this.full.tab === 'pinned' ? (it.pinTs || it.ts) : it.ts;
+  const verdict = { win: '胜', draw: '和', lose: '负' }[it.res] || '—';
+  return verdict + (sd ? ' · ' + sd : '') + ' · ' + (it.n | 0) + ' 手 · ' +
+    Rank.nameOf(it.lv) + '境 · ' + fmtDay(at);
+};
+
+Play.prototype.drawFull = function (ctx, W, H) {
+  const f = this.full;
+  if (!f) return;
+  const items = this.fullList();
+  const pages = Math.max(1, Math.ceil(items.length / 5));
+  if (f.page > pages - 1) f.page = pages - 1;
+
+  const a = this.askT();
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(36,32,26,.34)';
+  ctx.fillRect(0, 0, W, H);
+
+  const cw = Math.min(W * 0.88, 340);
+  const from = f.page * 5;
+  const rowCount = Math.min(5, Math.max(1, items.length - from));
+  const ch = 101 + rowCount * 57 + 91;
+  const cx = (W - cw) * 0.5;
+  const cy = Math.max(58, (H - ch) * 0.5);
+  ctx.save();
+  ctx.shadowColor = 'rgba(36,32,26,.24)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 14;
+  UI.fillRoundRect(ctx, cx, cy, cw, ch, 22, T.card);
+  ctx.restore();
+
+  ctx.textAlign = 'center';
+  ctx.font = T.serif(18, 700);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, '存 储 已 满', cx + cw * 0.5, cy + 38, 4, 'center');
+  ctx.font = T.sans(11, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx,
+    f.ctx === 'done' ? '删 几 局 旧 谱 · 腾 出 位 置' : '删 几 局 旧 档 · 腾 出 位 置',
+    cx + cw * 0.5, cy + 60, 0.8, 'center');
+
+  /* 两个子页：存档触发是自动 / 手动，终局触发是最近 / 存谱 */
+  const tabs = this.fullTabs();
+  const tabY = cy + 86;
+  this.fullRects = { tabs: [], rows: [], prev: null, next: null, cancel: null, card: null };
+  let tx = cx + cw * 0.5 - 58;
+  for (let i = 0; i < tabs.length; i++) {
+    const on = f.tab === tabs[i].k;
+    ctx.font = T.serif(11.5, on ? 700 : 400);
+    ctx.fillStyle = on ? T.ink : T.ink2;
+    UI.drawSpacedText(ctx, tabs[i].t, tx + 28, tabY, 2, 'center');
+    if (on) {
+      ctx.fillStyle = T.gold;
+      ctx.fillRect(tx + 8, tabY + 5, 40, 2);
+    }
+    this.fullRects.tabs.push({ k: tabs[i].k, x: tx, y: tabY - 14, w: 56, h: 26 });
+    tx += 60;
+  }
+
+  const rowH = 52, gap = 5;
+  const bar = f.tab === 'man' ? '#5FB79A'
+    : (f.tab === 'pinned' ? '#6FA9D6' : (f.ctx === 'done' ? '#E98F7A' : '#E8B54B'));
+  let ry = cy + 101;
+  const rows = items.slice(from, from + 5);
+  for (let i = 0; i < rows.length; i++) {
+    const it = rows[i];
+    UI.fillRoundRect(ctx, cx + 16, ry, cw - 32, rowH, 11, '#FFFDF8');
+    UI.strokeRoundRect(ctx, cx + 16, ry, cw - 32, rowH, 11, T.line, 1);
+    UI.fillRoundRect(ctx, cx + 16, ry + 10, 3, rowH - 20, 1.5, bar);
+
+    ctx.textAlign = 'left';
+    ctx.font = T.kai(15, 400);
+    ctx.fillStyle = T.ink;
+    UI.drawSpacedText(ctx, this.fullName(it), cx + 30, ry + 21, 1.5, 'left');
+    ctx.font = T.sans(9.5, 400);
+    ctx.fillStyle = T.ink2;
+    let txt = this.fullLine(it);
+    while (txt.length > 4 && UI.measureSpaced(ctx, txt, 0) > cw - 32 - 20 - 54) txt = txt.slice(0, -1);
+    UI.drawSpacedText(ctx, txt, cx + 30, ry + 38, 0, 'left');
+
+    /* 右侧朱红「删除」：点它先问一句；重试期间整排置灰 */
+    const pw = 40, ph = 22;
+    const px = cx + cw - 16 - 12 - pw, py = ry + (rowH - ph) * 0.5;
+    const gray = !!f.busy;
+    UI.fillRoundRect(ctx, px, py, pw, ph, ph * 0.5, gray ? '#F4F1E9' : T.accentSoft);
+    UI.strokeRoundRect(ctx, px, py, pw, ph, ph * 0.5, gray ? '#E2DBCB' : T.accentLine, 1);
+    ctx.textAlign = 'center';
+    ctx.font = T.serif(11, 400);
+    ctx.fillStyle = gray ? '#B8B0A1' : T.accent;
+    ctx.fillText('删除', px + pw * 0.5, py + ph * 0.5 + 4);
+    ctx.textAlign = 'left';
+    this.fullRects.rows.push({ it: it, x: px, y: py, w: pw, h: ph });
+    ry += rowH + gap;
+  }
+  if (!rows.length) {
+    const empty = f.ctx === 'done'
+      ? (f.tab === 'pinned' ? '尚无存谱' : '尚无最近对局')
+      : (f.tab === 'man' ? '尚无手动存档' : '尚无自动存档');
+    ctx.font = T.sans(11, 400);
+    ctx.fillStyle = T.ink2;
+    ctx.globalAlpha = a * 0.7;
+    UI.drawSpacedText(ctx, empty, cx + 30, ry + 20, 1, 'left');
+    ctx.globalAlpha = a;
+  }
+
+  /* 页码：与存档弹窗同几何（末行下沿 +10 起，24 高） */
+  const fy = ry + 21;
+  ctx.textAlign = 'center';
+  ctx.font = T.serif(10.5, 400);
+  ctx.fillStyle = T.ink2;
+  const pageTxt = '共 ' + items.length + ' 局 · 第 ' + (f.page + 1) + ' / ' + pages + ' 页';
+  UI.drawSpacedText(ctx, pageTxt, cx + cw * 0.5, fy, 0.6, 'center');
+  const tw = UI.measureSpaced(ctx, pageTxt, 0.6);
+  const rr = 12, gp = 12;
+  this.fullRects.prev = { x: cx + cw * 0.5 - tw * 0.5 - gp - rr * 2, y: fy - 4 - rr, w: rr * 2, h: rr * 2 };
+  this.fullRects.next = { x: cx + cw * 0.5 + tw * 0.5 + gp, y: fy - 4 - rr, w: rr * 2, h: rr * 2 };
+  this._readerArrow(ctx, this.fullRects.prev, -1, f.page > 0);
+  this._readerArrow(ctx, this.fullRects.next, 1, f.page < pages - 1);
+
+  /* 放弃存储：玉青细边 + 玉字（有颜色，不与朱红删除抢）；重试期间一并置灰 */
+  const by = cy + ch - 52;
+  const busy = !!f.busy;
+  UI.strokeRoundRect(ctx, cx + 16, by, cw - 32, 38, 11, busy ? '#E2DBCB' : T.jadeLine, 1);
+  ctx.font = T.serif(12.5, 400);
+  ctx.fillStyle = busy ? '#B8B0A1' : T.jade;
+  UI.drawSpacedText(ctx, '放 弃 存 储', cx + cw * 0.5, by + 24, 3, 'center');
+  this.fullRects.cancel = { x: cx + 16, y: by, w: cw - 32, h: 38 };
+  this.fullRects.card = { x: cx, y: cy, w: cw, h: ch };
+  ctx.textAlign = 'left';
+  ctx.restore();
+};
+
+Play.prototype.tapFull = function (x, y) {
+  const f = this.full;
+  const R = this.fullRects;
+  if (!f || !R) { this.full = null; return true; }
+  if (f.busy) return true;      /* 删除后正在重试：删除键与放弃存储都置灰 */
+  for (let i = 0; i < R.tabs.length; i++) {
+    if (inRect(x, y, R.tabs[i])) {
+      if (f.tab !== R.tabs[i].k) { f.tab = R.tabs[i].k; f.page = 0; }
+      this.app.invalidate();
+      return true;
+    }
+  }
+  for (let i = 0; i < R.rows.length; i++) {
+    if (inRect(x, y, R.rows[i])) {
+      this._askFullDelete(R.rows[i].it, f.tab);
+      return true;
+    }
+  }
+  if (R.prev && inRect(x, y, R.prev)) {
+    if (f.page > 0) f.page--;
+    this.app.invalidate();
+    return true;
+  }
+  if (R.next && inRect(x, y, R.next)) {
+    const n = Math.max(1, Math.ceil(this.fullList().length / 5));
+    if (f.page < n - 1) f.page++;
+    this.app.invalidate();
+    return true;
+  }
+  if (inRect(x, y, R.cancel) || !inRect(x, y, R.card)) {
+    this._giveUpFull();
+  }
+  return true;
+};
+
+/* 放弃存储：不写这次档，提示一句后照常走应有的下一步（留在本页 / 离开 / 读档） */
+Play.prototype._giveUpFull = function () {
+  const f = this.full;
+  if (!f || f.busy) return;
+  this.full = null;
+  this.app.toast('本局不存储');
+  if (f.after) { try { f.after(); } catch (e) {} }
+  this.app.invalidate();
+};
+
+/* 二次确认：与存档页同口径，只说从哪一页删 */
+Play.prototype._askFullDelete = function (it, tab) {
+  const self = this;
+  const where = tab === 'auto' ? '自动存档'
+    : (tab === 'man' ? '手动存档' : (tab === 'recent' ? '最近' : '存谱'));
+  this.askBox = {
+    title: '删 除 存 档',
+    msg: this.fullLabel(it) + '将从' + where + '删除。',
+    okText: '删 除',
+    cancelText: '取 消',
+    primary: true,
+    danger: true,
+    onOk: function () { self._doFullDelete(it, tab); }
+  };
+  this.app.invalidate();
+};
+
+Play.prototype.fullLabel = function (it) {
+  const sd = this.fullSide(it);
+  if (this.full && this.full.ctx === 'saves') {
+    return '「' + this.fullName(it) + (sd ? ' · ' + sd : '') + ' · ' + (it.mv | 0) +
+      ' 手 · ' + Rank.nameOf(it.lv) + '境」';
+  }
+  const verdict = { win: '胜', draw: '和', lose: '负' }[it.res] || '—';
+  return '「' + this.fullName(it) + ' · ' + verdict + (sd ? ' · ' + sd : '') + ' · ' +
+    (it.n | 0) + ' 手 · ' + Rank.nameOf(it.lv) + '境」';
+};
+
+/* 删一局 → 先报删除成功并置灰，再重试刚才失败的写入。
+   成功：收窗、报存储成功、继续原本的下一步；失败：留窗、报空间仍不足。 */
+Play.prototype._doFullDelete = function (it, tab) {
+  const uid = Store.active();
+  const f = this.full;
+  if (!uid || !f || f.busy) return;
+  if (tab === 'auto') Saves.clearAuto(uid, it.game, it.lv, it.side);
+  else if (tab === 'man') Saves.removeManual(uid, it.id);
+  else if (tab === 'recent') Replay.removeRecent(uid, it.id);
+  else Replay.unpin(uid, it.id);
+
+  f.busy = true;
+  this.app.toast('删除成功');
+  this.app.invalidate();
+  const self = this;
+  if (Play.FULL_RETRY_MS > 0) {
+    setTimeout(function () { self._retryFull(); }, Play.FULL_RETRY_MS);
+  } else {
+    this._retryFull();
+  }
+};
+
+Play.prototype._retryFull = function () {
+  const f = this.full;
+  if (!f) return;
+  const ok = f.retry ? !!f.retry() : false;
+  f.busy = false;
+  if (ok) {
+    this.full = null;
+    this.app.toast('存储成功');
+    /* 写成功后才做原本打算做的事：离开对局 / 打开另一册存档 */
+    if (f.after) { try { f.after(); } catch (e) {} }
+  } else {
+    /* 删完仍写不进去：配额没腾够报空间不足，写盘异常另说 */
+    this.app.toast(this._fullIO
+      ? '存储写入失败 · 异常暂时不可写 · 请稍后重试'
+      : '存储失败 · 空间仍不足');
+  }
+  this.app.invalidate();
+};
+
 /* 选一局：当前局先写进自动档（每手已写，这里再保一次），再载入所选 */
 Play.prototype._loadSave = function (it) {
   if (!it) return;
   const snap = it.snap || it;
-  this.saveNow();
-  this.reader = null;
-  this.askBox = null;
-  this.app.openPlay(it.game, it.lv, it.side, { snap: snap, resume: true, replace: true });
+  const self = this;
+  const go = function () {
+    self.reader = null;
+    self.askBox = null;
+    self.app.openPlay(it.game, it.lv, it.side, { snap: snap, resume: true, replace: true });
+  };
+  /* 本局先落档；写不下就留在本页，删完重试成功再打开所选存档 */
+  this.saveNow(go);
+  if (this.full) this.reader = null;    /* 弹窗期间收起读档层，别抢点击 */
 };
 
 function fmtDay(ts) {
@@ -2144,7 +2519,17 @@ Play.prototype.onBtn = function (id) {
     if (!uid || !this.replayId) { this.app.toast('访客不留存档'); return; }
     if (this.overPinned) return;
     const r = Replay.pin(uid, this.replayId);
-    if (!r.ok) { this.app.toast(r.msg || '存谱未成'); return; }
+    if (!r.ok) {
+      this.app.toast(r.msg || '存谱未成');
+      /* 满 100 局、超 1.4MB 或写盘异常：都开「存储已满」，删旧谱后重试 */
+      const self = this;
+      this.openFull('done', 'pinned', function () {
+        const rr = Replay.pin(uid, self.replayId);
+        self._fullIO = !rr.ok && rr.code === 'io';
+        return rr.ok;
+      });
+      return;
+    }
     this.overPinned = true;
     this.app.toast('棋谱已存档');
     this.app.invalidate();
@@ -2326,8 +2711,10 @@ Play.prototype.askLeave = function (toHome) {
     okText: '离开',
     cancelText: '取消',
     onOk: function () {
-      self.saveNow();          /* 留档，回来可选续弈 */
-      if (toHome) self.app.home(); else self.app.back();
+      /* 留档，回来可选续弈；写不下就先留在本页，删完重试成功再离开 */
+      self.saveNow(function () {
+        if (toHome) self.app.home(); else self.app.back();
+      });
     }
   };
   this.app.invalidate();
@@ -2630,5 +3017,9 @@ Play.prototype.animating = function () {
 function inRect(x, y, r) {
   return !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
+
+/* 删除后的重试间隔（毫秒）：先让「删除成功」与置灰状态显示出来，再写盘。
+   测试里可置 0 走同步路径。 */
+Play.FULL_RETRY_MS = 160;
 
 module.exports = Play;
