@@ -186,6 +186,7 @@ const Game = (function () {
     var aiBusy = false;
     var aiTimer = null;
     var aiGen = 0;             // AI 调度代次：悔棋/重开/离开时递增，作废未执行的调度链
+    var aiPace = null;         // { t0, wait, gen }：本手的最小落子间隔，算得快才补
     var destroyed = false;
     var hintPos = -1;          // 提示落点（不落子，仅标记）
     var hintTimer = null;
@@ -666,8 +667,9 @@ const Game = (function () {
       ctx.status('AI 思考中');
       renderCtrl();
       var gen = ++aiGen, fired = false;
-      /* 落子节奏：低档位留出呼吸时间（登临约 1 秒），高档位加快但仍晚于玩家一手 */
+      /* 落子节奏：低档位留出呼吸时间，高档位加快但仍晚于玩家一手 */
       var wait = Rank.tempo(level);
+      aiPace = { t0: Date.now(), wait: wait, gen: gen };
       function go() {
         if (fired || destroyed || gen !== aiGen) return;
         fired = true;
@@ -682,7 +684,7 @@ const Game = (function () {
         raf(function () {
           if (fired || destroyed || gen !== aiGen) return;
           clearTimeout(aiTimer);
-          aiTimer = setTimeout(go, Math.max(32, wait));
+          aiTimer = setTimeout(go, 32);            /* 只留一帧，节奏统一由 applyAiMove 补足 */
         });
       });    }
 
@@ -860,6 +862,19 @@ const Game = (function () {
     }
 
     function applyAiMove(mv) {
+      /* 补足式节奏：搜索若已超过最小间隔就立刻落子，没算够才补差额。
+         延迟期间若悔棋/重开/离开，按代次作废这一手。 */
+      if (aiPace) {
+        var left = aiPace.wait - (Date.now() - aiPace.t0);
+        if (left > 20) {
+          var myGen = aiPace.gen;
+          setTimeout(function () {
+            if (destroyed || myGen !== aiGen || mode !== 'play') return;
+            applyAiMove(mv);
+          }, left);
+          return;
+        }
+      }
       var r = tryMove(board, mv, AI_C);
       if (!r) { aiPass(); return; }
       history.push(snapshot());
