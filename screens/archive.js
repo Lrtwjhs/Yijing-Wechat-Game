@@ -77,12 +77,15 @@ Archive.prototype.animating = function () {
 Archive.prototype.layout = function (W, H, safeTop, safeBottom) {
   const top = safeTop || 0;
   const headBottom = P.headBottom(W, top);
-  const hy = headBottom + 48;
-  const tabsY = hy + 80;
+  /* 与注册页同一锚点：页头下 24 起题 */
+  const hy = headBottom + 24;
+  const tabsY = hy + 84;
   const subY = tabsY + TAB_H + 18;
   const listTop = subY + 30;
   const foot = P.footPin(0, H, safeBottom, {});
-  const pagerY = foot.lineTop - 42;
+  /* 页脚分页至少让开五条行卡：行卡底 + 27 才放得下 26 的圆钮 */
+  const rowsEnd = listTop + PER_PAGE * (ROW_H + ROW_GAP) - ROW_GAP;
+  const pagerY = Math.max(foot.lineTop - 42, rowsEnd + 27);
   const listBottom = pagerY - 14;
   return {
     W: W, H: H, headBottom: headBottom, hy: hy, tabsY: tabsY,
@@ -158,67 +161,89 @@ Archive.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     this._row(ctx, W, rows[i], y0 + i * (ROW_H + ROW_GAP), i + from);
     ctx.restore();
   }
-  if (!rows.length) {
-    ctx.font = T.sans(11.5, 400);
-    ctx.fillStyle = T.ink2;
-    ctx.globalAlpha = 0.7;
-    UI.drawSpacedText(ctx, this._emptyText(), PADX + 24, L.listTop + 22, 1, 'left');
-    ctx.globalAlpha = 1;
-  }
+  if (!rows.length) this._empty(ctx, W, L);
 
-  /* 页脚：居中对称 */
+  /* 页脚：居中对称；空页不挂分页器 */
   const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
   const cx = W * 0.5;
-  ctx.textAlign = 'center';
-  ctx.font = T.serif(11, 400);
-  ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '共 ' + items.length + ' 局 · 第 ' + (this.page + 1) + ' / ' + pages + ' 页',
-    cx, L.pagerY + 4, 0.6, 'center');
-  const prevOn = this.page > 0, nextOn = this.page < pages - 1;
-  this._arrow(ctx, cx - 92, L.pagerY, -1, prevOn, 'ap:prev');
-  this._arrow(ctx, cx + 92, L.pagerY, 1, nextOn, 'ap:next');
+  if (items.length) {
+    const pageTxt = '共 ' + items.length + ' 局 · 第 ' + (this.page + 1) + ' / ' + pages + ' 页';
+    ctx.textAlign = 'center';
+    ctx.font = T.serif(11, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, pageTxt, cx, L.pagerY + 4, 0.6, 'center');
+    const prevOn = this.page > 0, nextOn = this.page < pages - 1;
+    const txtW = UI.measureSpaced(ctx, pageTxt, 0.6);
+    this._arrow(ctx, cx - txtW * 0.5 - 27, L.pagerY, -1, prevOn, 'ap:prev');
+    this._arrow(ctx, cx + txtW * 0.5 + 27, L.pagerY, 1, nextOn, 'ap:next');
+  }
 
   P.foot(ctx, W, L.foot.lineTop, {
     sealTop: L.foot.sealTop, verY: L.foot.verTop,
     poem: '续 弈 如 初 · 终 局 成 谱'
   });
 
-  if (this.confirm.on()) {
-    if (!this.ovBorn) this.ovBorn = Date.now();
-    const a = this._ovT();
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.translate(0, (1 - a) * 10);
-    this.confirm.draw(ctx, W, H);
-    ctx.restore();
-  } else {
-    this.ovBorn = 0;
-  }
+  if (this.confirm.on()) this.confirm.draw(ctx, W, H);
 };
 
 Archive.prototype._emptyText = function () {
-  if (this.tab === 'saves') return this.sub === 'manual' ? '尚无手动存档' : '尚无存档中的对局';
+  if (this.tab === 'saves') return this.sub === 'manual' ? '尚无手动存档' : '尚无自动存档';
   return this.sub === 'pinned' ? '尚无存谱' : '尚无最近对局';
 };
 
-Archive.prototype._ovT = function () {
-  if (!this.ovBorn) return 1;
-  const t = (Date.now() - this.ovBorn) / 220;
-  if (t >= 1) return 1;
-  if (t <= 0) return 0;
-  return 1 - Math.pow(1 - t, 3);
+/* 空态：一枚素圈 + 一个「弈」字 + 一行说明，居中落在列表区 */
+Archive.prototype._empty = function (ctx, W, L) {
+  const cx = W * 0.5;
+  const cy = (L.listTop + L.listBottom) * 0.5 - 22;
+  ctx.save();
+  ctx.strokeStyle = T.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 27, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = T.goldLine;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.textAlign = 'center';
+  ctx.font = T.kai(18, 400);
+  ctx.fillStyle = T.gold;
+  ctx.fillText('弈', cx, cy + 6.5);
+
+  ctx.font = T.serif(12, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, this._emptyText(), cx, cy + 56, 2, 'center');
+  ctx.textAlign = 'left';
+  ctx.restore();
 };
 
 Archive.prototype._arrow = function (ctx, x, y, dir, on, pk) {
   ctx.save();
-  if (!on) ctx.globalAlpha = 0.3;
+  if (!on) ctx.globalAlpha = 0.32;
+  /* 同设计图：26 圆、纸底、细线、极浅投影 */
+  ctx.shadowColor = 'rgba(70,58,35,.06)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 1;
+  UI.fillRoundRect(ctx, x - 13, y - 13, 26, 26, 13, T.card);
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
   UI.strokeRoundRect(ctx, x - 13, y - 13, 26, 26, 13, T.line, 1);
   ctx.strokeStyle = T.gold;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.3;
   ctx.beginPath();
-  ctx.moveTo(x + dir * 3, y - 5);
-  ctx.lineTo(x - dir * 3, y);
-  ctx.lineTo(x + dir * 3, y + 5);
+  if (dir < 0) {
+    ctx.moveTo(x + 2, y - 3.4);
+    ctx.lineTo(x - 3, y);
+    ctx.lineTo(x + 2, y + 3.4);
+  } else {
+    ctx.moveTo(x - 2, y - 3.4);
+    ctx.lineTo(x + 3, y);
+    ctx.lineTo(x - 2, y + 3.4);
+  }
   ctx.stroke();
   ctx.restore();
   if (on) this.hits.push({ type: 'page', d: dir, x: x - 16, y: y - 16, w: 32, h: 32, pk: pk });
