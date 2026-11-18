@@ -3,8 +3,8 @@
    再下两枚选项「存档中 / 已终局」；页头、标题、选项固定，只换中间列表。
 
    存档中：自动（每棋种 × 执子一格，共十格，终局即消）/ 手动（最多百局，终局仍在）。
-   已终局：最近（最新十局，存谱后仍留在最近，只是不再给「存谱」键）/ 存谱（最多百局）。
-   所有列表一页五条，总数与页码居中落在落款上方。 */
+   已终局：最近（最新十局，未存谱）/ 存谱（最多百局）。归属唯一 —— 存谱后从
+   最近移出，只出现在存谱；两处删除都是彻底删除这条棋谱。 */
 
 const T = require('../theme.js');
 const UI = require('../core/ui.js');
@@ -51,9 +51,8 @@ function Archive(app, uid) {
 Archive.prototype.rebuild = function () {
   this.auto = Saves.listAuto(this.uid);
   this.manual = Saves.listManual(this.uid);
-  const all = Replay.list(this.uid) || [];
-  this.recent = all.slice(0, 10);
-  this.pinned = all.filter(function (it) { return it.pinned; }).slice(0, 100);
+  this.recent = Replay.recent(this.uid).slice(0, 10);
+  this.pinned = Replay.pinned(this.uid).slice(0, 100);
 };
 
 Archive.prototype.refresh = function () {
@@ -252,16 +251,15 @@ Archive.prototype._arrow = function (ctx, x, y, dir, on, pk) {
 Archive.prototype._row = function (ctx, W, item, y, idx) {
   const x = PADX, w = W - PADX * 2;
   const isSave = this.tab === 'saves';
-  const pinned = !isSave && this.sub === 'recent' && !!item.pinned;
   const bar = this.tab === 'saves'
     ? (this.sub === 'manual' ? BAR.manual : BAR.auto)
-    : (this.sub === 'pinned' || pinned ? BAR.pinned : BAR.recent);
+    : (this.sub === 'pinned' ? BAR.pinned : BAR.recent);
   P.cardRow(ctx, x, y, w, ROW_H, { leftBar: bar });
 
   let acts;
   if (isSave) acts = ['继续', '删除'];
   else if (this.sub === 'pinned') acts = ['复盘', '删除'];
-  else acts = pinned ? ['复盘', '删除'] : ['复盘', '存谱', '删除'];
+  else acts = ['复盘', '存谱', '删除'];
 
   const totalW = acts.length * 40 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
@@ -286,7 +284,9 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   if (isSave) {
     line = (item.sideName || '') + ' · ' + (item.mv | 0) + ' 手 · ' + Rank.nameOf(item.lv) + '境 · ' + when(item.ts);
   } else {
-    line = (VERDICT[item.res] || '—') + ' · ' + (item.n | 0) + ' 手 · ' + Rank.nameOf(item.lv) + '境 · ' + when(item.ts);
+    /* 存谱页显示存谱时刻，最近页显示终局时刻，两者分开 */
+    const at = this.sub === 'pinned' ? (item.pinTs || item.ts) : item.ts;
+    line = (VERDICT[item.res] || '—') + ' · ' + (item.n | 0) + ' 手 · ' + Rank.nameOf(item.lv) + '境 · ' + when(at);
   }
   ctx.font = T.sans(10.5, 400);
   ctx.fillStyle = T.ink2;
@@ -385,10 +385,10 @@ Archive.prototype._askDelete = function (it) {
   const isSave = this.tab === 'saves';
   const msg = isSave
     ? '「' + meta.name + ' · ' + (it.sideName || '') + ' · 第 ' + (it.mv | 0) + ' 手」的存档将删除，此局不可再续。'
-    : '「' + meta.name + ' · ' + (VERDICT[it.res] || '—') + ' · ' + (it.n | 0) + ' 手」' +
-      (it.pinned ? '已入存谱，删除后存谱中也不再保留。' : '的棋谱将删除，不可恢复。');
+    : '「' + meta.name + ' · ' + (VERDICT[it.res] || '—') + ' · ' + (it.n | 0) + ' 手」的' +
+      (this.sub === 'pinned' ? '存谱' : '棋谱') + '将删除，不可恢复。';
   this.confirm.open({
-    title: isSave ? '删 除 存 档' : '删 除 棋 谱',
+    title: isSave ? '删 除 存 档' : (this.sub === 'pinned' ? '删 除 存 谱' : '删 除 棋 谱'),
     msg: msg,
     okText: '删除',
     cancelText: '取消',

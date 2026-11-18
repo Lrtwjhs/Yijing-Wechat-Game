@@ -1,5 +1,5 @@
 /* 棋局页校验：存档中（自动十格 / 手动百局）与已终局（最近 / 存谱），
-   一页五条、居中页脚；存谱后仍留在最近，只是不再给「存谱」键。 */
+   一页五条、居中页脚；存谱后从最近移出，归属唯一，存谱时间另记。 */
 const path = require('path');
 const { createCanvas } = require('@napi-rs/canvas');
 const ROOT = path.join(__dirname, '..');
@@ -100,14 +100,17 @@ ok(acts(A, '复盘').length === 5, '一页五条', acts(A, '复盘').length);
 ok(acts(A, '存谱').length === 5, '最近五条都可存谱');
 ok(A.maxPage() === 1, '八局分两页');
 
-/* 存谱：仍留在最近，只是不再给存谱键 */
+/* 存谱：从最近移出，只留在存谱；存谱时间与终局时间分开 */
 const pin = acts(A, '存谱')[0];
 A.onTap(pin.x + pin.w * 0.5, pin.y + pin.h * 0.5);
 ok(Replay.pinned(uid).length === 1, '存谱数 +1');
-ok(A.recent.length === 8, '最近条数不变', A.recent.length);
+ok(A.recent.length === 7, '存谱后从最近移出', A.recent.length);
 render(A);
-ok(acts(A, '存谱').length === 4, '已存过的那条不再给存谱键');
+ok(acts(A, '存谱').length === 5, '最近五条仍都可存谱');
 ok(A.pinned.length === 1, '存谱页有这一条');
+const pr = Replay.pinned(uid)[0];
+ok(typeof pr.pinTs === 'number' && pr.pinTs !== pr.ts,
+  '存谱时间与终局时间分开', pr.ts + ' / ' + pr.pinTs);
 
 /* 复盘 */
 const rv = acts(A, '复盘')[1];
@@ -137,6 +140,8 @@ const rOk = A.confirm.rOk;
 A.onTap(rOk.x + rOk.w * 0.5, rOk.y + rOk.h * 0.5);
 ok(!wx.getStorageSync(Saves.autoKey(uid, 'gomoku', 'black')), '自动档已删');
 ok(A.auto.length === 0, '自动列表清空');
+ok(A.manual.length === 2 && (wx.getStorageSync('yj_man_v2_' + uid) || []).length === 2,
+  '删自动不影响手动', A.manual.length);
 
 /* 排版：两档宽度都不出界、不叠字 */
 const cv1 = createCanvas(750, 1624);
@@ -156,6 +161,22 @@ const pr2 = Probe.attach(g2, { dpr: 2 });
 A.draw(g2, 320, 568, 20, 0);
 pr2.detach();
 ok(Probe.outside(pr2.list, 320, 568, 0, 568, 0.5).length === 0, '320×568 文字不出界');
+
+/* 存谱里删除：整条删除，最近不会把这条重新变回「可存谱」 */
+A._setTab('done');
+A._setSub('pinned');
+A.refresh();
+render(A);
+const delPin = acts(A, '删除')[0];
+ok(!!delPin, '存谱页给删除键');
+A.onTap(delPin.x + delPin.w * 0.5, delPin.y + delPin.h * 0.5);
+ok(A.confirm.box && A.confirm.box.title === '删 除 存 谱', '存谱删除的标题分开',
+  A.confirm.box && A.confirm.box.title);
+render(A);
+const rOk2 = A.confirm.rOk;
+A.onTap(rOk2.x + rOk2.w * 0.5, rOk2.y + rOk2.h * 0.5);
+ok(A.pinned.length === 0 && Replay.pinned(uid).length === 0, '存谱已删');
+ok(A.recent.length === 10, '最近不因存谱删除而回填', A.recent.length);
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

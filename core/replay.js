@@ -7,10 +7,11 @@
    大件：悔棋栈 h、重复局面表 rk、五子棋手顺 sq。
 
    一局只有一条记录，用 pinned 分出两组，不复制、不另起一份：
-     · 最近：未收藏的棋谱，只留最新 10 局；
-     · 手动：用户「存谱」后的棋谱，最多 100 局。
-   「存谱」就是就地置 pinned —— 这条记录从「最近」移到「手动」，条数不变。
-   删除即删记录；手动满 100 时拒绝并提示先删旧谱。
+     · 最近：未存谱的棋谱，只留最新 10 局；
+     · 存谱：用户「存谱」后的棋谱，最多 100 局。
+   「存谱」就是就地置 pinned —— 这条记录从「最近」移入「存谱」，条数不变；
+   同时另记 pinTs（存谱时刻），与终局时刻 ts 分开，存谱页按 pinTs 排。
+   归属唯一：一条记录只出现在一组里，删除即删记录；存谱满 100 时拒绝并提示先删旧谱。
 
    体积：棋盘按每格一位 base36（先 +20 偏置，覆盖各棋种的负数编码），
    19 路围棋一步约 370 字节。全机总量压在 800KB（wx 单个 key 上限 1MB），
@@ -120,6 +121,8 @@ function normalizeAll(a) {
       if (!r || !r.steps || !r.steps.length) { changed = true; continue; }
       if (!r.id) { r.id = newId(r.ts); changed = true; }
       if (typeof r.pinned !== 'boolean') { r.pinned = !!r.pinned; changed = true; }
+      /* 旧存谱没有 pinTs：沿用终局时刻，不把「现在」当存谱时间 */
+      if (r.pinned && typeof r.pinTs !== 'number') { r.pinTs = r.ts || 0; changed = true; }
       if (seen[r.id]) { changed = true; continue; }
       seen[r.id] = true;
       if (r.pinned) {
@@ -188,7 +191,10 @@ function recent(uid) {
 }
 
 function pinned(uid) {
-  return list(uid).filter(function (r) { return !!r.pinned; });
+  /* 存谱页按「存谱时间」排，不按终局时间：先存的在下 */
+  return list(uid).filter(function (r) { return !!r.pinned; }).sort(function (x, y) {
+    return ((y.pinTs || y.ts) || 0) - ((x.pinTs || x.ts) || 0);
+  });
 }
 
 function find(uid, id) {
@@ -198,7 +204,7 @@ function find(uid, id) {
   return null;
 }
 
-/* 存谱：就地置 pinned（从「最近」移到「手动」），满 100 时拒绝 */
+/* 存谱：就地置 pinned（从「最近」移入「存谱」），另记存谱时刻；满 100 时拒绝 */
 function pin(uid, id) {
   if (!uid || !id) return { ok: false, msg: '棋谱不存在' };
   const a = all();
@@ -212,6 +218,7 @@ function pin(uid, id) {
   if (rec.pinned) return { ok: true };
   if (n >= MAX_PINNED) return { ok: false, msg: '手动存谱已满 ' + MAX_PINNED + ' 局，删几局旧谱再存' };
   rec.pinned = true;
+  rec.pinTs = Date.now();
   save(a);
   return { ok: true };
 }

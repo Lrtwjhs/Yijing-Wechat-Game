@@ -74,6 +74,9 @@ const pr = Replay.pin(uid, keep);
 ok(pr.ok, '存谱成功');
 ok(Replay.pinned(uid).length === 1 && Replay.recent(uid).length === 9,
   '存谱后从最近移到手动，不复制', Replay.pinned(uid).length + ' / ' + Replay.recent(uid).length);
+const keepRec = Replay.find(uid, keep);
+ok(keepRec && keepRec.pinTs > keepRec.ts, '存谱时间单独记下',
+  keepRec && (keepRec.ts + ' / ' + keepRec.pinTs));
 ok(Replay.list(uid).length === 10, '总条数不变', Replay.list(uid).length);
 ok(Replay.pin(uid, keep).ok && Replay.pinned(uid).length === 1, '重复存谱不重复计');
 ok(Replay.remove(uid, keep) && !Replay.find(uid, keep), '删谱按 id 删掉');
@@ -100,6 +103,13 @@ const lm = Replay.list('legacy');
 ok(lm.length === 10, '旧数据读时裁到最近 10', lm.length);
 ok(!!lm[0].id && lm[0].pinned === false, '旧数据补上 id 与 pinned', lm[0].id + ' / ' + lm[0].pinned);
 ok(lm[0].ts === 30 && lm[9].ts === 21, '留下的是最新的十条', lm[0].ts + ' … ' + lm[9].ts);
+delete store[Replay.KEY];
+
+/* 旧存谱没有 pinTs：读时补成终局时刻，不把「现在」当存谱时间 */
+store[Replay.KEY] = {};
+store[Replay.KEY]['oldp'] = [{ ts: 42, pinned: true, game: 'gomoku', steps: [p1] }];
+const op = Replay.list('oldp');
+ok(op.length === 1 && op[0].pinTs === 42, '旧存谱补上存谱时间', op[0] && op[0].pinTs);
 delete store[Replay.KEY];
 
 /* ---- 三、对局里逐手抓拍，终局入库 ---- */
