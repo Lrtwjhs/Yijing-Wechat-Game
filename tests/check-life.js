@@ -108,7 +108,7 @@ const realSave = Play.prototype.saveNow;
 Play.prototype.saveNow = function () { saved++; return realSave.apply(this, arguments); };
 handlers.hide();
 ok(saved === 1, 'onHide 让当前局落一次档', saved);
-const saveKeys = Object.keys(store).filter(k => k.indexOf('yj_save_v1_') === 0);
+const saveKeys = Object.keys(store).filter(k => k.indexOf('yj_auto_v2_') === 0);
 ok(saveKeys.length === 1, '存档确实写进了存储', saveKeys.join(','));
 
 saved = 0;

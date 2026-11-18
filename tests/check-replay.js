@@ -171,7 +171,7 @@ const outs = Probe.outside(prb.list, 375, 812, 0, 812, 0.5);
 ok(outs.length === 0, '回放文字不出界', outs.length ? outs.map(function (b) { return b.text; }).join('/') : prb.list.length + ' 框');
 ok(Probe.overlaps(prb.list, 0.5).length === 0, '回放文字不叠字');
 const allText = prb.list.map(function (b) { return b.text; }).join('');
-ok(allText.indexOf('回') >= 0 && allText.indexOf('放') >= 0, '页标题含「回放」');
+ok(allText.indexOf('复') >= 0 && allText.indexOf('盘') >= 0, '页标题含「复盘」');
 ok(allText.indexOf('逆') >= 0 || allText.indexOf('旅') >= 0, '回放页有通用落款诗句');
 const poem = prb.list.filter(function (b) { return b.text === '逆'; })[0];
 const ctrlHit = rv.hits.filter(function (h) { return h.type === 'ctrl'; })[0];
