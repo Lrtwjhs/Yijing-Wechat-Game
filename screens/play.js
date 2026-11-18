@@ -974,7 +974,7 @@ Play.prototype.drawSheet = function (ctx, W, H) {
      整卡上下才匀（行距 9 的两倍弱，不抢行间节奏） */
   const aiGapTop = aiKeys.length ? 14 : 0;
   const aiGapBottom = aiKeys.length ? 12 : 14;
-  const actH = 40, actGap = 12;
+  const actH = 40, actGap = 16;
   const actBlock = b.actions && b.actions.length ? (actH + actGap) : 0;
   const listH = b.menu.length * (rowH + rowGap) - rowGap;
   const ch = padTop + titleH + subH + listTop + listH
@@ -1927,7 +1927,9 @@ Play.prototype.drawReader = function (ctx, W, H) {
   ctx.fillRect(0, 0, W, H);
 
   const cw = Math.min(W * 0.88, 340);
-  const ch = 512;
+  const from = this.reader.page * 5;
+  const rowCount = Math.min(5, Math.max(1, items.length - from));
+  const ch = 112 + rowCount * 58 + 96;
   const cx = (W - cw) * 0.5;
   const cy = Math.max(58, (H - ch) * 0.5);
   ctx.save();
@@ -1965,7 +1967,6 @@ Play.prototype.drawReader = function (ctx, W, H) {
 
   const rowH = 52, gap = 6;
   let ry = cy + 112;
-  const from = this.reader.page * 5;
   const rows = items.slice(from, from + 5);
   for (let i = 0; i < rows.length; i++) {
     const it = rows[i];
@@ -2020,8 +2021,8 @@ Play.prototype.drawReader = function (ctx, W, H) {
   ctx.fillStyle = T.ink2;
   UI.drawSpacedText(ctx, '共 ' + items.length + ' 局 · 第 ' + (this.reader.page + 1) + ' / ' + pages + ' 页',
     cx + cw * 0.5, py, 0.6, 'center');
-  this.readerRects.prev = { x: cx + cw * 0.5 - 92, y: py - 14, w: 28, h: 28 };
-  this.readerRects.next = { x: cx + cw * 0.5 + 64, y: py - 14, w: 28, h: 28 };
+  this.readerRects.prev = { x: cx + cw * 0.5 - 108, y: py - 14, w: 28, h: 28 };
+  this.readerRects.next = { x: cx + cw * 0.5 + 80, y: py - 14, w: 28, h: 28 };
   const prevOn = this.reader.page > 0, nextOn = this.reader.page < pages - 1;
   this._readerArrow(ctx, this.readerRects.prev, -1, prevOn);
   this._readerArrow(ctx, this.readerRects.next, 1, nextOn);
