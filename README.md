@@ -39,7 +39,7 @@ yijing-wechat/
 │   ├── confirm.js          通用二次确认浮层（改名/删除/离开/归返共用）
 │   ├── store.js            账号、战绩、存档收口（原 Users / Stats / Save）
 │   ├── hist.js             终局流水 yj_hist_v1（结果摘要，复盘列表的数据源之一）
-│   ├── replay.js           复盘棋谱 yj_replay_v1（逐手快照压缩、每人 100 局、总量 800KB）
+│   ├── replay.js           棋谱 yj_replay_v1（逐手快照压缩、最近 10 / 手动 100、总量 800KB）
 │   ├── changelog.js        版本沿革数据（App 版 js/changelog.js 原样迁入）
 │   ├── lexicon.js          词库（verses 1450 / duiyun 1101 / xiehouyu 520）
 │   ├── svgpath.js          SVG path 解析与 Canvas 重放（国象棋子剪影用）
@@ -56,7 +56,8 @@ yijing-wechat/
 │   ├── levels.js           难度页：五档选择
 │   ├── sortition.js        执子页：执黑/执白
 │   ├── play.js             通用对局壳：五棋共用顶栏、信息条、棋盘区、按钮、浮层、存档
-│   └── replay.js           复盘屏：对局列表 + 逐手回看（上一手 / 播放 / 下一手）
+│   ├── archive.js          棋局页：存档中 / 已终局（最近 · 存谱）两页签（继续、复盘、存谱、删除）
+│   ├── replay.js           复盘回放：单局逐手回看（上一手 / 播放 / 下一手 / 八档倍速）
 ├── engine/
 │   ├── rank.js             档位换算与落子节奏（原 YJ_RANK / YJ_TEMPO）
 │   ├── respond.js          礼数裁决与性格表（原 ai_offer + ai_respond）
