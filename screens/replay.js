@@ -225,7 +225,7 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
 
   const padX = PADX;
   const headBottom = P.headBottom(W, safeTop);
-  const infoH = 60;          /* 信息带：两行行距 26，上下各留 8.4，光学居中 */
+  const infoH = 80;          /* 三行：主题圆点 / 胜负·境界 / 手数·用时 */
   const infoGap = 10;        /* 信息带 → 棋面 */
   const spdGap = 12;         /* 棋面 → 倍速条 */
   const ctrlGap = 8;         /* 倍速条 → 控制条 */
@@ -245,17 +245,46 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const bh = bw * k;
   const blockH = infoH + infoGap + bh + spdGap + SPD_H + ctrlGap + ctrlH;
   const top = regionTop + Math.max(0, (regionBottom - regionTop - blockH) * 0.5);
-  /* 两条基线相隔 26：上行 18px 字底到下行 12px 字顶留出约 13px 空白 */
-  const infoTop = top + 24;
-  const infoBase2 = top + 50;
+  /* 三行等距：圆点中心 → 胜负基线 33 → 手数基线 24，字面上下各留 8 */
+  const dotsCY = top + 14;
+  const infoTop = top + 47;
+  const infoBase2 = top + 71;
   const bx = (W - bw) * 0.5;
   const by = top + infoH + infoGap;
 
   if (this.engine) this.engine.draw(ctx, { x: bx, y: by, w: bw, h: bh });
 
+  /* 主题圆点：五枚 14px，gap 11，整行居中在胜负之上；点一下即换肤 */
+  const themes = T.list();
+  const dr = 7, dgap = 11;
+  const dotsW = themes.length * dr * 2 + (themes.length - 1) * dgap;
+  const dotsX = (W - dotsW) * 0.5;
+  for (let i = 0; i < themes.length; i++) {
+    const th = themes[i];
+    const x = dotsX + i * (dr * 2 + dgap) + dr;
+    ctx.beginPath();
+    ctx.arc(x, dotsCY, dr, 0, Math.PI * 2);
+    ctx.fillStyle = th.bar;
+    ctx.fill();
+    ctx.strokeStyle = th.id === 'moyu' ? 'rgba(255,255,255,.32)' : 'rgba(0,0,0,.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (th.id === T.id) {
+      ctx.beginPath();
+      ctx.arc(x, dotsCY, dr + 2, 0, Math.PI * 2);
+      ctx.strokeStyle = T.accent;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    this.hits.push({
+      type: 'theme', id: th.id, fixed: true,
+      x: x - dr - 6, y: dotsCY - dr - 6, w: 26, h: 26, pk: 'th' + i
+    });
+  }
+
   /* 信息区两行：
      上行——胜负（胜青 / 和赭 / 负朱，都取主题现成色）+ 境界（墨）；
-     下行——第 N/M 手（灰）+ 用时（赭）。 */
+     下行——第 N/M 手（灰）+ 整局用时（赭）。 */
   const total = rec.steps.length;
   const vWord = VERDICT[rec.res] || '—';
   const vColor = rec.res === 'win' ? T.jade : (rec.res === 'draw' ? T.gold : T.accent);
@@ -267,7 +296,7 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   segs(ctx, [
     { t: '第 ' + (this.step + 1) + ' / ' + total + ' 手', f: T.sans(12, 500), c: T.ink2, g: 0.4, sp: 6 },
     { t: '·', f: T.sans(12, 400), c: T.ink2, g: 0, sp: 6 },
-    { t: rec.dur ? ('本局 ' + durText(rec.dur)) : '本局 —', f: T.sans(12, 500), c: T.gold, g: 0.4 }
+    { t: rec.dur ? ('共 ' + durText(rec.dur)) : '共 —', f: T.sans(12, 500), c: T.gold, g: 0.4 }
   ], W * 0.5, infoBase2);
 
   /* 倍速条：八档一行，选中档实心朱边、其余描边 */
@@ -301,13 +330,13 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
       || (i === 2 && this.step >= (this.rec.steps.length - 1));
     ctx.save();
     if (edge) ctx.globalAlpha *= 0.42;
-    /* 两侧做浅竹青钮：淡底 + 竹青边与字，和纸底分得开，又轻于中央的实底；
+    /* 两侧纸白钮：card 底 + 细线边 + 次级字色，和页面分得开又不显黑；
        只有到边界那一侧才整体压淡 */
     if (isMain) UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.jade);
-    else UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.jadeSoft);
-    UI.strokeRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, isMain ? T.jade : T.jadeLine, 1);
+    else UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.card);
+    UI.strokeRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, isMain ? T.jade : T.line, 1);
 
-    const ink = isMain ? T.jadeInk : T.jade;
+    const ink = isMain ? T.jadeInk : T.ink2;
     ctx.font = T.serif(isMain ? 13 : 12.5, 400);
     const tw = ctx.measureText(labels[i]).width;
     const iconW = isMain ? 10 : 6;
@@ -374,6 +403,13 @@ Review.prototype.onTap = function (x, y) {
     const py = h.fixed ? y : sy;
     if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
+    if (h.type === 'theme') {
+      if (T.set(h.id)) {
+        this.app.toast(T.note, 1300);
+        this.app.invalidate();
+      }
+      return;
+    }
     if (h.type === 'spd') { this._setSpeed(h.i); return; }
     if (h.type === 'ctrl') {
       if (h.id === 0) this._step(-1);
