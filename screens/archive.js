@@ -87,9 +87,9 @@ Archive.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = P.headBottom(W, top);
   /* 与注册页同一锚点：页头下 24 起题 */
   const hy = headBottom + 24;
-  const tabsY = hy + 84;
-  const subY = tabsY + TAB_H + 18;
-  const listTop = subY + 30;
+  const tabsY = hy + 78;
+  const subY = tabsY + TAB_H + 14;
+  const listTop = subY + 24;
   const foot = P.footPin(0, H, safeBottom, {});
   /* 分页让开本页实际行卡（满页五条）：行卡底 + 27 才放得下 26 的圆钮 */
   const shown = Math.min(PER_PAGE, Math.max(1, this.items().length));
@@ -273,8 +273,8 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
 
   const totalW = acts.length * 40 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
-  /* 旧版 40×22 的按钮略偏上，给下方描述行留出 8px 的实空 */
-  const py = y + 18;
+  /* 三个键 40×22 在卡内垂直居中 */
+  const py = y + 21;
   for (let i = 0; i < acts.length; i++) {
     const label = acts[i];
     const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '继续' ? 'jade' : 'neutral');
@@ -289,33 +289,38 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
 
   const meta = MOD.meta(item.game) || { name: '对局' };
   const sd = sideNameOf(item);
-  /* 题名在上，胜负·执子·手数·境界·时间收成一行压在下方；
-     描述可走整卡宽，缩号也放不下时才降字号 */
-  let line;
+  /* 题名在上；胜负·执子·手数·境界·时间收成一行压在下方 */
+  let head, tail;
   if (isSave) {
-    line = (sd ? sd + ' · ' : '') + (item.mv | 0) + ' 手 · ' +
-      Rank.nameOf(item.lv) + '境 · ' + when(item.ts);
+    head = [sd, (item.mv | 0) + ' 手', Rank.nameOf(item.lv) + '境'];
+    tail = when(item.ts);
   } else {
     const at = this.sub === 'pinned' ? (item.pinTs || item.ts) : item.ts;
-    line = (VERDICT[item.res] || '—') + (sd ? ' · ' + sd : '') + ' · ' + (item.n | 0) + ' 手 · ' +
-      Rank.nameOf(item.lv) + '境 · ' + when(at);
+    head = [VERDICT[item.res] || '—', sd, (item.n | 0) + ' 手', Rank.nameOf(item.lv) + '境'];
+    tail = when(at);
   }
+  let line = head.filter(Boolean).join(' · ') + ' · ' + tail;
 
+  /* 题名与小字的上下沿与左侧彩条（y+13 ~ y+51）平齐；
+     小字整行收起，止于三个按钮左侧，不钻到按钮下面 */
   const lineX = x + 22;
-  const lineMax = x + w - 22 - lineX;
-  let fs = 10.5;
+  const lineMax = bx0 - 10 - lineX;
+  let fs = 7.6;
   ctx.font = T.sans(fs, 400);
-  while (fs > 9 && UI.measureSpaced(ctx, line, 0.4) > lineMax) {
-    fs -= 0.25;
+  while (fs > 6.8 && UI.measureSpaced(ctx, line, 0) > lineMax) {
+    fs -= 0.1;
     ctx.font = T.sans(fs, 400);
   }
+  /* 极窄屏仍放不下时，先舍时间 */
+  if (UI.measureSpaced(ctx, line, 0) > lineMax) line = head.filter(Boolean).join(' · ');
 
-  ctx.font = T.kai(18, 400);
+  ctx.font = T.kai(17, 400);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 24, 18), 2, 'left');
+  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 9.9, 17), 2, 'left');
   ctx.font = T.sans(fs, 400);
-  ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 46, fs), 0.4, 'left');
+  /* 7.6 号下 ink2 太灰，单独加深一档 */
+  ctx.fillStyle = '#736C5D';
+  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 39.4, fs), 0, 'left');
 
   this.hits.push({ type: 'row', item: item, x: x, y: y, w: w, h: ROW_H });
 };
