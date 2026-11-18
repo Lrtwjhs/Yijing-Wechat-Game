@@ -60,7 +60,7 @@ wx.setStorageSync(Saves.autoKey(uid, 'gomoku', 'black'), snap);
 const step = Replay.pack({ n: 1, bd: [0, 1], turn: 1 });
 const ids = [];
 for (let i = 1; i <= 8; i++) {
-  ids.push(Replay.push({ ts: i, game: 'gomoku', lv: 3, res: 'win', n: i, dur: 30, steps: [step] }, uid));
+  ids.push(Replay.push({ ts: i, game: 'gomoku', side: 'black', lv: 3, res: 'win', n: i, dur: 30, steps: [step] }, uid));
 }
 
 const A = new Archive(app, uid);
@@ -119,7 +119,7 @@ ok(app.replayed && app.replayed[0] === uid, '复盘带上账号');
 
 /* 翻页：十局两页 */
 for (let i = 0; i < 4; i++) {
-  Replay.push({ ts: 100 + i, game: 'go', lv: 3, res: 'lose', n: 3, dur: 10, steps: [step] }, uid);
+  Replay.push({ ts: 100 + i, game: 'go', side: 'white', lv: 3, res: 'lose', n: 3, dur: 10, steps: [step] }, uid);
 }
 A.refresh();
 render(A);
@@ -172,6 +172,8 @@ ok(!!delPin, '存谱页给删除键');
 A.onTap(delPin.x + delPin.w * 0.5, delPin.y + delPin.h * 0.5);
 ok(A.confirm.box && A.confirm.box.title === '取 消 存 谱', '存谱删除是取消存谱',
   A.confirm.box && A.confirm.box.title);
+ok(A.confirm.box && /执黑/.test(A.confirm.box.msg) && /境/.test(A.confirm.box.msg),
+  '存谱删除括号带执子与境界', A.confirm.box && A.confirm.box.msg);
 render(A);
 const rOk2 = A.confirm.rOk;
 A.onTap(rOk2.x + rOk2.w * 0.5, rOk2.y + rOk2.h * 0.5);
@@ -195,6 +197,8 @@ ok(!!delRecent, '最近页已存谱的行有删除键');
 A.onTap(delRecent.x + delRecent.w * 0.5, delRecent.y + delRecent.h * 0.5);
 ok(A.confirm.box && A.confirm.box.title === '移 出 最 近', '已存谱的最近删除叫移出',
   A.confirm.box && A.confirm.box.title);
+ok(A.confirm.box && /执[黑白红]/.test(A.confirm.box.msg) && /境/.test(A.confirm.box.msg),
+  '移出最近的括号带执子与境界', A.confirm.box && A.confirm.box.msg);
 render(A);
 const rOk3 = A.confirm.rOk;
 A.onTap(rOk3.x + rOk3.w * 0.5, rOk3.y + rOk3.h * 0.5);

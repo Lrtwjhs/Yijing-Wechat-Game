@@ -36,6 +36,16 @@ function when(ts) {
     ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 
+/* 执子名（执黑 / 执白 / 执红）：手动存档不存 sideName，这里现查 */
+function sideNameOf(item) {
+  if (!item) return '';
+  const sides = MOD.sides(item.game) || [];
+  for (let i = 0; i < sides.length; i++) {
+    if (sides[i].id === item.side) return sides[i].name;
+  }
+  return item.sideName || '';
+}
+
 function Archive(app, uid) {
   this.app = app;
   this.uid = uid;
@@ -281,16 +291,27 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   UI.drawSpacedText(ctx, meta.name, x + 22, P.baseline(y + 12, 18), 2, 'left');
 
   let line;
+  const sd = sideNameOf(item);
   if (isSave) {
-    line = (item.sideName || '') + ' · ' + (item.mv | 0) + ' 手 · ' + Rank.nameOf(item.lv) + '境 · ' + when(item.ts);
+    line = (sd ? sd + ' · ' : '') + (item.mv | 0) + ' 手 · ' + Rank.nameOf(item.lv) + '境 · ' + when(item.ts);
   } else {
-    /* 存谱页显示存谱时刻，最近页显示终局时刻，两者分开 */
+    /* 存谱页显示存谱时刻，最近页显示终局时刻，两者分开；执子跟在胜负后面 */
     const at = this.sub === 'pinned' ? (item.pinTs || item.ts) : item.ts;
-    line = (VERDICT[item.res] || '—') + ' · ' + (item.n | 0) + ' 手 · ' + Rank.nameOf(item.lv) + '境 · ' + when(at);
+    line = (VERDICT[item.res] || '—') + (sd ? ' · ' + sd : '') + ' · ' + (item.n | 0) + ' 手 · ' +
+      Rank.nameOf(item.lv) + '境 · ' + when(at);
   }
-  ctx.font = T.sans(10.5, 400);
+  /* 一行要放胜负、执子、手数、境界、时间；窄屏放不下时按 0.25 缩一档，
+     最低 9，宁可整行略小也不压住右侧按钮 */
+  const lineX = x + 22;
+  const lineMax = bx0 - 8 - lineX;
+  let fs = 10.5;
+  ctx.font = T.sans(fs, 400);
+  while (fs > 9 && UI.measureSpaced(ctx, line, 0.4) > lineMax) {
+    fs -= 0.25;
+    ctx.font = T.sans(fs, 400);
+  }
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, line, x + 22, P.baseline(y + 38, 10.5), 0.4, 'left');
+  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 38, fs), 0.4, 'left');
 
   this.hits.push({ type: 'row', item: item, x: x, y: y, w: w, h: ROW_H });
 };
@@ -386,10 +407,13 @@ Archive.prototype._askDelete = function (it) {
   const inPinned = !isSave && this.sub === 'pinned';
   /* 另一处还留着，就是「移除」；两处都没了，才是真删 */
   const keepOther = inPinned ? !!it.inRecent : !!it.pinned;
-  const name = '「' + meta.name + ' · ' +
-    (isSave
-      ? (it.sideName || '') + ' · 第 ' + (it.mv | 0) + ' 手'
-      : (VERDICT[it.res] || '—') + ' · ' + (it.n | 0) + ' 手') + '」';
+  /* 括号里除时间外全带上：棋种 · 胜负 · 执子 · 手数 · 境界 */
+  const sd = sideNameOf(it);
+  const detail = (isSave
+    ? [meta.name, sd, '第 ' + (it.mv | 0) + ' 手', Rank.nameOf(it.lv) + '境']
+    : [meta.name, VERDICT[it.res] || '—', sd, (it.n | 0) + ' 手', Rank.nameOf(it.lv) + '境'])
+    .filter(Boolean).join(' · ');
+  const name = '「' + detail + '」';
   let msg;
   if (isSave) {
     msg = name + '的存档将删除，此局不可再续。';
