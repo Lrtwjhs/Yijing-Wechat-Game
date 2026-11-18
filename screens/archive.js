@@ -18,7 +18,7 @@ const Weave = require('../core/weave.js');
 
 const PADX = 18;
 const ROW_H = 64;
-const ROW_GAP = 3;
+const ROW_GAP = 6;
 const TAB_H = 34;
 const PER_PAGE = 5;
 const VERDICT = { win: '胜', draw: '和', lose: '负' };
@@ -271,19 +271,19 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   else if (this.sub === 'pinned') acts = ['复盘', '删除'];
   else acts = item.pinned ? ['复盘', '删除'] : ['复盘', '存谱', '删除'];
 
-  const totalW = acts.length * 46 + (acts.length - 1) * 6;
+  const totalW = acts.length * 40 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
-  /* 按钮加宽，在卡内垂直居中；描述行压在按钮下沿之下 */
-  const py = y + (ROW_H - 24) * 0.5;
+  /* 旧版 40×22 的按钮略偏上，给下方描述行留出 8px 的实空 */
+  const py = y + 18;
   for (let i = 0; i < acts.length; i++) {
     const label = acts[i];
     const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '继续' ? 'jade' : 'neutral');
-    const bx = bx0 + i * 52;
+    const bx = bx0 + i * 46;
     const pk = 'ar:' + this.tab + ':' + this.sub + ':' + idx + ':' + i;
-    this._pill(ctx, bx, py, 46, 24, label, tone, pk);
+    this._pill(ctx, bx, py, 40, 22, label, tone, pk);
     this.hits.push({
       type: 'act', act: label, item: item,
-      x: bx, y: py, w: 46, h: 24, pk: pk
+      x: bx, y: py, w: 40, h: 22, pk: pk
     });
   }
 
@@ -305,17 +305,17 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   const lineMax = x + w - 22 - lineX;
   let fs = 10.5;
   ctx.font = T.sans(fs, 400);
-  while (fs > 8.5 && UI.measureSpaced(ctx, line, 0.4) > lineMax) {
+  while (fs > 9 && UI.measureSpaced(ctx, line, 0.4) > lineMax) {
     fs -= 0.25;
     ctx.font = T.sans(fs, 400);
   }
 
-  ctx.font = T.kai(20, 400);
+  ctx.font = T.kai(18, 400);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 20.5, 20), 2, 'left');
+  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 24, 18), 2, 'left');
   ctx.font = T.sans(fs, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 45.5, fs), 0.4, 'left');
+  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 46, fs), 0.4, 'left');
 
   this.hits.push({ type: 'row', item: item, x: x, y: y, w: w, h: ROW_H });
 };

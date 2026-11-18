@@ -157,7 +157,7 @@ const out1 = Probe.outside(pr1.list, 375, 812, 0, 812, 0.5);
 ok(out1.length === 0, '375×812 文字不出界', out1.map(function (b) { return b.text; }).join('/'));
 ok(Probe.overlaps(pr1.list, 0.5).length === 0, '375×812 文字不叠字');
 const metas1 = pr1.list.filter(function (b) {
-  return b.size <= 11.5 && b.x0 >= 30 && b.y0 > A.L.listTop - 1 && b.y0 < A.L.listTop + 5 * 67;
+  return b.size <= 11.5 && b.x0 >= 30 && b.y0 > A.L.listTop - 1 && b.y0 < A.L.listTop + 5 * 70;
 });
 ok(metas1.length >= 5 && metas1.every(function (b) { return b.x1 < 375 - 18; }),
   '行内描述落在卡内', metas1.length);
