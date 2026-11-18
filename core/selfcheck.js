@@ -3,6 +3,7 @@
      1. 大乘档长考时主线程会不会被冻住——用 16ms 心跳与 rAF 双重计时，迟到多少就是冻了多久
      2. 楷体在系统缺字时是否回落成方块——把生僻字画出来，人看一眼就知道
      3. 音效与震动到底有没有真发出去——音频上下文状态、wx.vibrateShort 的成功回调都在这里数
+     4. 存储的 1MB/key 与 10MB 总容量是不是真的会拒——写满再清理，顺带核对原 key 不丢
 
    做法：开关打开时接管整块画布，自己跑 AI 对 AI，把数字写在屏上。
    一次扫码、一张截图就能读数，不必再靠外部去点一个只能靠猜坐标的界面。
@@ -38,6 +39,7 @@ const S = {
   snd: { n: 0, state: '' },
   vib: { ok: 0, no: 0 },
   font: { title: false, kai: false },
+  store: null,
   dirty: true,
   timer: null
 };
@@ -132,6 +134,68 @@ function nextPly(env) {
   }
 }
 
+/* ---------- 存储压力：真机 wx 的 1MB/key、10MB 总容量只有到这里才说得清 ----------
+   只在 __qa_ 前缀上折腾，跑完立刻删干净，并核对原有 key 一个不丢。
+   主要看三件事：超 1MB 的单个键会不会被拒、写到满会不会被拒、清理后原数据是否完好。 */
+function storageCheck() {
+  const R = { items: [], ok: true };
+  if (typeof wx === 'undefined' || !wx.getStorageInfoSync) {
+    R.items.push(['存储', '无 API', true]);
+    R.ok = false;
+    return R;
+  }
+  function info() {
+    try { return wx.getStorageInfoSync() || {}; } catch (e) { return {}; }
+  }
+  const i0 = info();
+  const keys0 = (i0.keys || []).slice();
+  const used0 = i0.currentSize || 0;
+  const limit = i0.limitSize || 0;
+  R.items.push(['容量', used0 + ' / ' + limit + ' KB', !limit]);
+
+  /* 1. 单 key 超 1MB：微信应当直接拒 */
+  let bigOk = false;
+  try {
+    wx.setStorageSync('__qa_1m', 'x'.repeat(1024 * 1024 + 64));
+    bigOk = true;
+  } catch (e) {}
+  R.items.push(['单键 1MB+', bigOk ? '竟然写进去了' : '已拒绝', bigOk]);
+  if (bigOk) R.ok = false;
+
+  /* 2. 一直写到满，确认会抛而不是无限吞 */
+  let wrote = 0, rejected = false;
+  for (let i = 0; i < 80; i++) {
+    try {
+      wx.setStorageSync('__qa_' + i, 'y'.repeat(200 * 1024));
+      wrote++;
+    } catch (e) { rejected = true; break; }
+  }
+  R.items.push(['写满', wrote + ' 块后' + (rejected ? '被拒' : '仍能写'), !rejected]);
+  if (!rejected) R.ok = false;
+
+  /* 3. 占用不能越过上限 */
+  const i1 = info();
+  const over = (i1.currentSize || 0) > (i1.limitSize || 0);
+  R.items.push(['占用', (i1.currentSize || 0) + ' / ' + (i1.limitSize || 0) + ' KB', over]);
+  if (over) R.ok = false;
+
+  /* 4. 清理临时键，核对原有 key 与占用都回来 */
+  let n = 0;
+  (i1.keys || []).forEach(function (k) {
+    if (k.indexOf('__qa_') === 0) {
+      try { wx.removeStorageSync(k); n++; } catch (e) {}
+    }
+  });
+  const i2 = info();
+  const lost = keys0.filter(function (k) { return (i2.keys || []).indexOf(k) < 0; });
+  const left = (i2.currentSize || 0);
+  const back = lost.length === 0 && left <= used0 + 64;
+  R.items.push(['清理后', lost.length ? '丢 ' + lost.length + ' 键' : left + ' KB 已归位', !back]);
+  if (!back) R.ok = false;
+
+  return R;
+}
+
 /* ---------- 报告画面 ---------- */
 function draw(env) {
   const g = env.ctx;
@@ -183,6 +247,17 @@ function draw(env) {
   kv('标题字体', S.font.title ? '已加载' : '回落系统字', !S.font.title);
   kv('楷体', S.font.kai ? '已加载' : '回落系统字', !S.font.kai);
   rule();
+
+  /* 存储：真机 wx 的硬约束，离屏 mock 测不出上限，只能在这里量 */
+  if (S.store) {
+    for (let i = 0; i < S.store.items.length; i++) {
+      const it = S.store.items[i];
+      kv(it[0], it[1], it[2]);
+    }
+    line(S.store.ok ? '存储：全部符合预期' : '存储：有不符合预期的项', 12,
+      S.store.ok ? '#8FB37A' : '#E4705B');
+    rule();
+  }
 
   kv('音效', (S.snd.state || '—') + ' · ' + S.snd.n + ' 次', S.snd.state !== 'running');
   kv('震动', '成功 ' + S.vib.ok + ' / 失败 ' + S.vib.no, S.vib.no > 0);
@@ -249,6 +324,8 @@ function draw(env) {
 
 function run(env) {
   if (S.t0) return;          /* 只跑一次 */
+  /* 存储压力先跑：同步写满可能要一两秒，放在计时起点之前，别污染 AI 的耗时 */
+  S.store = storageCheck();
   S.t0 = now();
   S.plies = env.plies || PLIES;
   S.board = makeBoard();
@@ -280,6 +357,7 @@ module.exports = {
   PLIES: PLIES,
   SPARSE: SPARSE,
   makeBoard: makeBoard,
+  storageCheck: storageCheck,
   run: run,
   _S: S
 };
