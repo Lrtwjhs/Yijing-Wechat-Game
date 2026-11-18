@@ -409,12 +409,11 @@ function badge(ctx, cx, cy, d, kind) {
   ctx.save();
   ctx.translate(cx - 12 * sc, cy - 12 * sc);
   ctx.scale(sc, sc);
-  ctx.fillStyle = kind === 'cw' ? '#FFFFFF' : '#26221F';
-  ctx.strokeStyle = '#26221F';
-  ctx.lineWidth = 1.25;
+  /* 必须把颜色与线宽交给 fillStrokePath：王冠十字是开放路径，
+     只填不描会整段消失，白王就剩一团白块（App 版是 fill + stroke 1.25） */
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  S.fillStrokePath(ctx, KING_PATH);
+  S.fillStrokePath(ctx, KING_PATH, kind === 'cw' ? '#FFFFFF' : '#26221F', '#26221F', 1.25, 'round');
   ctx.restore();
   ctx.restore();
 }
