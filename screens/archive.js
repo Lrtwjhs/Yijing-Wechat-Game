@@ -273,8 +273,8 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
 
   const totalW = acts.length * 40 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
-  /* 按钮上移 2px、题名加大，按钮底到描述行留出约 10px 实空 */
-  const py = y + 16;
+  /* 旧版 40×22 的按钮略偏上，给下方描述行留出 8px 的实空 */
+  const py = y + 18;
   for (let i = 0; i < acts.length; i++) {
     const label = acts[i];
     const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '继续' ? 'jade' : 'neutral');
@@ -310,12 +310,12 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
     ctx.font = T.sans(fs, 400);
   }
 
-  ctx.font = T.kai(20, 400);
+  ctx.font = T.kai(18, 400);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 23.4, 20), 2, 'left');
+  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 24, 18), 2, 'left');
   ctx.font = T.sans(fs, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 45.5, fs), 0.4, 'left');
+  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 46, fs), 0.4, 'left');
 
   this.hits.push({ type: 'row', item: item, x: x, y: y, w: w, h: ROW_H });
 };
