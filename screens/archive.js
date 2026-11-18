@@ -17,7 +17,7 @@ const Confirm = require('../core/confirm.js');
 const Weave = require('../core/weave.js');
 
 const PADX = 18;
-const ROW_H = 64;
+const ROW_H = 60;
 const ROW_GAP = 6;
 const TAB_H = 34;
 const PER_PAGE = 5;
@@ -35,7 +35,6 @@ function when(ts) {
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
     ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
-
 /* 执子名（执黑 / 执白 / 执红）：手动存档不存 sideName，这里现查 */
 function sideNameOf(item) {
   if (!item) return '';
@@ -88,12 +87,13 @@ Archive.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = P.headBottom(W, top);
   /* 与注册页同一锚点：页头下 24 起题 */
   const hy = headBottom + 24;
-  const tabsY = hy + 78;
-  const subY = tabsY + TAB_H + 14;
-  const listTop = subY + 20;
+  const tabsY = hy + 84;
+  const subY = tabsY + TAB_H + 18;
+  const listTop = subY + 30;
   const foot = P.footPin(0, H, safeBottom, {});
-  /* 页脚分页至少让开五条行卡：行卡底 + 27 才放得下 26 的圆钮 */
-  const rowsEnd = listTop + PER_PAGE * (ROW_H + ROW_GAP) - ROW_GAP;
+  /* 分页让开本页实际行卡（满页五条）：行卡底 + 27 才放得下 26 的圆钮 */
+  const shown = Math.min(PER_PAGE, Math.max(1, this.items().length));
+  const rowsEnd = listTop + shown * (ROW_H + ROW_GAP) - ROW_GAP;
   const pagerY = Math.max(foot.lineTop - 42, rowsEnd + 27);
   const listBottom = pagerY - 14;
   return {
@@ -271,48 +271,51 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   else if (this.sub === 'pinned') acts = ['复盘', '删除'];
   else acts = item.pinned ? ['复盘', '删除'] : ['复盘', '存谱', '删除'];
 
-  const totalW = acts.length * 40 + (acts.length - 1) * 6;
+  const totalW = acts.length * 46 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
-  /* 按钮在卡内垂直居中；下面那行描述压到按钮下沿之下，互不相碰 */
-  const py = y + 20;
+  /* 按钮加宽加高，落在卡内略偏上；描述行压在按钮下沿之下，互不相碰 */
+  const py = y + 17;
   for (let i = 0; i < acts.length; i++) {
     const label = acts[i];
     const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '继续' ? 'jade' : 'neutral');
-    const bx = bx0 + i * 46;
+    const bx = bx0 + i * 52;
     const pk = 'ar:' + this.tab + ':' + this.sub + ':' + idx + ':' + i;
-    this._pill(ctx, bx, py, 40, 22, label, tone, pk);
+    this._pill(ctx, bx, py, 46, 22, label, tone, pk);
     this.hits.push({
       type: 'act', act: label, item: item,
-      x: bx, y: py, w: 40, h: 22, pk: pk
+      x: bx, y: py, w: 46, h: 22, pk: pk
     });
   }
 
   const meta = MOD.meta(item.game) || { name: '对局' };
-  ctx.font = T.kai(18, 400);
-  ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, meta.name, x + 22, P.baseline(y + 24, 18), 2, 'left');
-
-  let line;
   const sd = sideNameOf(item);
+  /* 题名在上，胜负·执子·手数·境界·时间收成一行压在下方；
+     描述可走整卡宽，缩号也放不下时才降字号 */
+  let line;
   if (isSave) {
-    line = (sd ? sd + ' · ' : '') + (item.mv | 0) + ' 手 · ' + Rank.nameOf(item.lv) + '境 · ' + when(item.ts);
+    line = (sd ? sd + ' · ' : '') + (item.mv | 0) + ' 手 · ' +
+      Rank.nameOf(item.lv) + '境 · ' + when(item.ts);
   } else {
-    /* 存谱页显示存谱时刻，最近页显示终局时刻，两者分开；执子跟在胜负后面 */
     const at = this.sub === 'pinned' ? (item.pinTs || item.ts) : item.ts;
     line = (VERDICT[item.res] || '—') + (sd ? ' · ' + sd : '') + ' · ' + (item.n | 0) + ' 手 · ' +
       Rank.nameOf(item.lv) + '境 · ' + when(at);
   }
-  /* 按钮已经上移，这一行可用整卡宽；极窄屏仍放不下时缩一档字号 */
+
   const lineX = x + 22;
   const lineMax = x + w - 22 - lineX;
   let fs = 10.5;
   ctx.font = T.sans(fs, 400);
-  while (fs > 9 && UI.measureSpaced(ctx, line, 0.4) > lineMax) {
+  while (fs > 8.5 && UI.measureSpaced(ctx, line, 0.4) > lineMax) {
     fs -= 0.25;
     ctx.font = T.sans(fs, 400);
   }
+
+  ctx.font = T.kai(18, 400);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, meta.name, lineX, P.baseline(y + 5, 18), 2, 'left');
+  ctx.font = T.sans(fs, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 45, fs), 0.4, 'left');
+  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 40.5, fs), 0.4, 'left');
 
   this.hits.push({ type: 'row', item: item, x: x, y: y, w: w, h: ROW_H });
 };

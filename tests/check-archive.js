@@ -143,7 +143,10 @@ ok(A.auto.length === 0, '自动列表清空');
 ok(A.manual.length === 2 && (wx.getStorageSync('yj_man_v2_' + uid) || []).length === 2,
   '删自动不影响手动', A.manual.length);
 
-/* 排版：两档宽度都不出界、不叠字 */
+/* 排版：列表放满五条，两档宽度都不出界、不叠字 */
+A._setTab('done');
+A._setSub('recent');
+render(A);
 const cv1 = createCanvas(750, 1624);
 const g1 = cv1.getContext('2d');
 g1.setTransform(2, 0, 0, 2, 0, 0);
@@ -153,7 +156,15 @@ pr1.detach();
 const out1 = Probe.outside(pr1.list, 375, 812, 0, 812, 0.5);
 ok(out1.length === 0, '375×812 文字不出界', out1.map(function (b) { return b.text; }).join('/'));
 ok(Probe.overlaps(pr1.list, 0.5).length === 0, '375×812 文字不叠字');
+const metas1 = pr1.list.filter(function (b) {
+  return b.size <= 11.5 && b.x0 >= 30 && b.y0 > A.L.listTop - 1 && b.y0 < A.L.listTop + 5 * 66;
+});
+ok(metas1.length >= 5 && metas1.every(function (b) { return b.x1 < 375 - 18; }),
+  '行内描述落在卡内', metas1.length);
 
+/* 窄屏：整日期放不下时省年份，两行描述仍不出界 */
+A._setTab('saves');
+A._setSub('manual');
 const cv2 = createCanvas(640, 1136);
 const g2 = cv2.getContext('2d');
 g2.setTransform(2, 0, 0, 2, 0, 0);

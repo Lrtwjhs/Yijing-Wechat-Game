@@ -262,12 +262,15 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const bh = bw * k;
   const blockH = infoH + infoGap + bh + spdGap + SPD_H + ctrlGap + ctrlH;
   const top = regionTop + Math.max(0, (regionBottom - regionTop - blockH) * 0.5);
-  /* 三行等距：圆点字面 6~18，胜负 26~44，手数 52~64 */
-  const dotsCY = top + 12;
-  const infoTop = top + 40;
-  const infoBase2 = top + 64;
   const bx = (W - bw) * 0.5;
   const by = top + infoH + infoGap;
+  /* 三行（主题圆点 / 执子·胜负·境界 / 手数·用时）在页头与棋面之间等距排开：
+     四条空白一样宽，整组自然上下居中 */
+  const ink1 = 14, ink2 = 16, ink3 = 13;
+  const rowGap = Math.max(6, (by - headBottom - ink1 - ink2 - ink3) / 4);
+  const dotsCY = headBottom + rowGap + ink1 * 0.5;
+  const infoTop = headBottom + rowGap * 2 + ink1 + ink2 * 0.5 + 0.38 * 14;
+  const infoBase2 = headBottom + rowGap * 3 + ink1 + ink2 + ink3 * 0.5 + 0.38 * 12;
 
   if (this.engine) this.engine.draw(ctx, { x: bx, y: by, w: bw, h: bh });
 
