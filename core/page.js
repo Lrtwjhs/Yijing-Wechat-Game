@@ -179,15 +179,16 @@ function head(ctx, W, safeTop, opt) {
   }
 
   if (opt.pill) {
-    /* 胶囊：accent-soft 底 + 朱红字，padding 3/11，radius 99 */
+    /* 胶囊：accent-soft 底 + 朱红字，padding 3/11，radius 99。
+       胶囊与字样都按行盒中心对齐：字 12 号，字面半高约 4.3，故基线取中心 +4.5 */
     ctx.font = T.serif(12, 700);
     const pw = UI.measureSpaced(ctx, opt.pill, 1.5);
     const bw = pw + 22;
     const bh = 20;
     const px = x + tw + 10;
-    UI.fillRoundRect(ctx, px, cy - bh * 0.5 + 2, bw, bh, 99, T.accentSoft);
+    UI.fillRoundRect(ctx, px, cy - bh * 0.5, bw, bh, 99, T.accentSoft);
     ctx.fillStyle = T.accent;
-    UI.drawSpacedText(ctx, opt.pill, px + 11, cy + 2 + 6, 1.5, 'left');
+    UI.drawSpacedText(ctx, opt.pill, px + 11, cy + 4.5, 1.5, 'left');
   }
 
   /* 右侧图标组：自右往左排，与 App 版 DOM 顺序一致（最后一枚最靠右）。
