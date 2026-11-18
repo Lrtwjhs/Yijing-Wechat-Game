@@ -11,6 +11,7 @@ const Users = require('./screens/users.js');
 const Levels = require('./screens/levels.js');
 const Sortition = require('./screens/sortition.js');
 const Play = require('./screens/play.js');
+const Archive = require('./screens/archive.js');
 const Review = require('./screens/replay.js');
 const Share = require('./core/share.js');
 const ShareCard = require('./core/sharecard.js');
@@ -110,9 +111,9 @@ const app = {
     stack.push(new Sortition(app, gameId, levelN));
     dirty = true;
   },
-  openPlay: function (gameId, levelN, side) {
+  openPlay: function (gameId, levelN, side, opts) {
     UI.press.reset();
-    const p = new Play(app, gameId, { levelN: levelN, side: side });
+    const p = new Play(app, gameId, { levelN: levelN, side: side, resume: !!(opts && opts.resume) });
     if (!p.engine) {
       app.toast('该棋种迁移中');
       return;
@@ -120,14 +121,27 @@ const app = {
     stack.push(p);
     dirty = true;
   },
-  /* 复盘：从用户页的账号行进，只列该账号自己的棋谱 */
-  openReplay: function (uid) {
+  /* 棋局：从用户页的账号行进，三组同屏（存档中 / 最近 / 手动）。
+     进来即把该账号设为当前账号：继续对局、复盘、存谱都按它落库，
+     与直接点账号行是同一个口径。 */
+  openArchive: function (uid) {
     if (!uid) {
-      app.toast('访客不记棋谱');
+      app.toast('访客不留存档');
+      return;
+    }
+    Store.setActive(uid);
+    UI.press.reset();
+    stack.push(new Archive(app, uid));
+    dirty = true;
+  },
+  /* 复盘回放：单局，入口在棋局页与终局结算卡 */
+  openReplay: function (uid, id) {
+    if (!uid || !id) {
+      app.toast('此局棋谱已不在');
       return;
     }
     UI.press.reset();
-    stack.push(new Review(app, uid));
+    stack.push(new Review(app, uid, id));
     dirty = true;
   },
   /* 归返大厅：保留栈底，其余全部出栈（各屏 destroy 由 Play 自行处理） */
@@ -139,6 +153,9 @@ const app = {
     }
     /* 回首页即换回品牌卡：否则分享出去的还是上一局的棋面 */
     ShareCard.make({});
+    /* 上层刚退掉的那屏可能改过存档 / 棋谱，露出来的那屏自己重算 */
+    const top = stack[stack.length - 1];
+    if (top && top.refresh) top.refresh();
     dirty = true;
   },
   back: function () {
@@ -147,6 +164,8 @@ const app = {
       const s = stack.pop();
       if (s && s.destroy) s.destroy();
     }
+    const top = stack[stack.length - 1];
+    if (top && top.refresh) top.refresh();
     dirty = true;
   }
 };
@@ -261,6 +280,7 @@ function loop(ts) {
 let sx = 0;
 let sy = 0;
 let lastY = 0;
+let lastX = 0;
 let moved = false;
 const MOVE_TOL = 12;
 
@@ -270,6 +290,7 @@ wx.onTouchStart(function (e) {
   sx = t.clientX;
   sy = t.clientY;
   lastY = sy;
+  lastX = t.clientX;
   moved = false;
   /* 按下即登记按压块：各屏在绘制时给可点项带 pk，这里只做一次命中查询 */
   const top = stack[stack.length - 1];
@@ -291,9 +312,11 @@ wx.onTouchMove(function (e) {
   if (!moved) return;
   const top = stack[stack.length - 1];
   if (top && top.onDrag) {
-    top.onDrag(t.clientY - lastY, app);
+    /* dy 在前，保持老屏的签名；第三参给横向位移（棋局页存谱翻页用） */
+    top.onDrag(t.clientY - lastY, app, t.clientX - lastX);
   }
   lastY = t.clientY;
+  lastX = t.clientX;
 });
 
 wx.onTouchEnd(function () {

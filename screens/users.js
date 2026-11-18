@@ -257,7 +257,7 @@ Users.prototype._row = function (ctx, W, r) {
       this.hits.push({ type: 'edit', x: edx, y: y, w: bw2, h: h, uid: r.user.id });
       this.hits.push({ type: 'del', x: dx, y: y, w: bw2, h: h, uid: r.user.id });
     } else {
-      /* 复盘：只在非管理态出现，小胶囊放在首字块左侧；访客没有可回看的棋谱 */
+      /* 存档：只在非管理态出现，小胶囊放在首字块左侧；点进去是棋局页 */
       const rw2 = 42, rh2 = 24;
       const rx = x + w - 20 - 36 - 10 - rw2;
       UI.fillRoundRect(ctx, rx, y + (h - rh2) * 0.5, rw2, rh2, rh2 * 0.5, T.paper);
@@ -266,10 +266,10 @@ Users.prototype._row = function (ctx, W, r) {
       ctx.fillStyle = T.ink2;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('复盘', rx + rw2 * 0.5, y + h * 0.5 + 0.5);
+      ctx.fillText('存档', rx + rw2 * 0.5, y + h * 0.5 + 0.5);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      this.hits.push({ type: 'replay', x: rx, y: y, w: rw2, h: h, uid: r.user.id, pk: 'rp' + r.user.id });
+      this.hits.push({ type: 'archive', x: rx, y: y, w: rw2, h: h, uid: r.user.id, pk: 'ar' + r.user.id });
 
       /* 首字块：36×36，accent-soft 底 + accent-line 边 + 朱红首字 */
       const bx = x + w - 20 - 36;
@@ -540,7 +540,7 @@ Users.prototype.onTap = function (x, y) {
     if (h.type === 'edit') { this.openForm('edit', h.uid); return; }
     if (h.type === 'del') { this._confirmDelete(h.uid); return; }
     if (h.type === 'add') { this.openForm('create', ''); return; }
-    if (h.type === 'replay') { this.app.openReplay(h.uid); return; }
+    if (h.type === 'archive') { this.app.openArchive(h.uid); return; }
     if (h.type === 'guest') {
       if (this.managing) return;
       Store.setActive('');

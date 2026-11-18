@@ -26,7 +26,8 @@ function ok(cond, name, extra) {
 }
 const app = {
   invalidate: function () {}, toast: function (t) { app.lastToast = t; },
-  back: function () {}, openLevels: function () {}
+  back: function () {}, openLevels: function () {},
+  openArchive: function (uid) { app.archived = uid; }
 };
 function render(p) {
   const cv = createCanvas(750, 1624);
@@ -46,6 +47,12 @@ const uid = list[0].id;
 const p = new Users(app, 'gomoku');
 render(p);
 ok(!p.confirm.on(), '进页面无浮层');
+
+/* ---- 存档钮：每个账号行一枚，点进棋局页 ---- */
+const ar = p.hits.filter(function (h) { return h.type === 'archive'; });
+ok(ar.length === 2, '两个账号行都有存档钮', ar.length);
+p.onTap(ar[0].x + ar[0].w * 0.5, ar[0].y + ar[0].h * 0.5);
+ok(app.archived === uid, '点存档进入该账号的棋局页', app.archived);
 
 /* ---- 改名：开浮层 → 提交 → 确认框 ---- */
 p.openForm('edit', uid);
