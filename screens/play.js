@@ -1124,16 +1124,18 @@ Play.prototype.drawSheet = function (ctx, W, H) {
     const gap = 10;
     const bw = (innerW - gap * (b.actions.length - 1)) / b.actions.length;
     const ay = btnY - actGap - actH;
-    /* 存档区标题：虚线 + 11px 字距 3 的「存 档」+ 两侧 18px 朱线，与 AI·余策 同款 */
-    const headBase2 = ay - secGap - (aiHeadH - 11) * 0.5 - 11 * 0.86;
+    /* 存档区标题：上缘虚线 + 11px 字距 3 的「存 档」+ 两侧 18px 朱线。
+       虚线画在区顶（secTop），朱线画在字腰；不可把整条虚线画在字腰上，否则会压住标题 */
+    const secTop = ay - secGap - aiHeadH - secPad;
+    const headBase2 = secTop + secPad + (aiHeadH - 11) * 0.5 + 11 * 0.86;
     const dashY2 = headBase2 - 11 * 0.32;
     ctx.save();
     ctx.strokeStyle = T.line;
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 1.5]);
     ctx.beginPath();
-    ctx.moveTo(cx + padX, dashY2);
-    ctx.lineTo(cx + padX + innerW, dashY2);
+    ctx.moveTo(cx + padX, secTop + 0.5);
+    ctx.lineTo(cx + padX + innerW, secTop + 0.5);
     ctx.stroke();
     ctx.restore();
     ctx.textAlign = 'center';
