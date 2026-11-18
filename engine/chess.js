@@ -1274,10 +1274,12 @@ const Game = (function () {
       if (over) return;
       setThinking(true);
       if (ctx.status) ctx.status('AI 思考中');
+      /* 落子节奏：算得快才补到 tempo，长考不再额外白等 */
+      var t0 = Date.now(), minWait = Math.max(60, Rank.tempo(level));
       later(function () {
         if (over) return;
         var myGen = gen;
-        computeAi(level, S, function (m) {
+        function land(m) {
           if (over || myGen !== gen) return;
           if (m == null) {
             setThinking(false);
@@ -1288,8 +1290,13 @@ const Game = (function () {
           setThinking(false);
           if (ctx.status) ctx.status(inCheck(S.bd, ME_C) ? '被将军 · 速作应对' : '轮到你落子 · ' + myName);
           checkEnd();
+        }
+        computeAi(level, S, function (m) {
+          var left = minWait - (Date.now() - t0);
+          if (left > 20) { later(function () { land(m); }, left); return; }
+          land(m);
         }, function () { return over || myGen !== gen; }, history.length < 10, history);
-      }, Math.max(60, Rank.tempo(level)));
+      }, 16);
     }
 
     function select(sq) {

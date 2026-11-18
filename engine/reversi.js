@@ -841,11 +841,12 @@ const Game = (function () {
         }
         if (ctx.status) ctx.status('AI 思考中');
         setThinking(true);
-        /* 落子节奏：按境界补足最小思考时长（登临约 1 秒；大乘仍不早于 380ms） */
-        var wait = Math.max(380, Rank.tempo(level));
+        /* 落子节奏：按境界补足最小思考时长
+           —— 只补「想得太快」，长考不再叠加等待 */
+        var t0 = Date.now(), minWait = Rank.tempo(level);
         later(function () {
           var myGen = gen;
-          computeAi(level, board, aiMoves, function (m) {
+          function land(m) {
             if (!gameActive || myGen !== gen) return;
             if (m === null || m === undefined || !flipsFor(board, m, AI_C)) {
               setThinking(false);
@@ -857,8 +858,13 @@ const Game = (function () {
             turn = ME_C;
             setThinking(false);
             go();
+          }
+          computeAi(level, board, aiMoves, function (m) {
+            var left = minWait - (Date.now() - t0);
+            if (left > 20) { later(function () { land(m); }, left); return; }
+            land(m);
           }, function () { return !gameActive || myGen !== gen; });
-        }, wait);
+        }, 16);
       }
     }
 

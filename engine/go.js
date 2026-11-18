@@ -675,8 +675,8 @@ const Game = (function () {
         if (mode !== 'play') { endAI(); return; }
         aiMove();
       }
-      /* 先确保玩家刚落下的棋子已绘制上屏，再开始分片搜索 */
-      aiTimer = setTimeout(go, Math.max(420, wait));      /* 兜底：页面被节流时 rAF 不触发 */
+      /* 先确保玩家刚落下的棋子已绘制上屏，再开始分片搜索；等待时长取新梯度，不再叠加 420 下限 */
+      aiTimer = setTimeout(go, Math.max(32, wait));      /* 兜底：页面被节流时 rAF 不触发 */
       raf(function () {
         if (fired || destroyed || gen !== aiGen) return;
         raf(function () {
