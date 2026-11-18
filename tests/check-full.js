@@ -67,7 +67,12 @@ function tapRect(p, r) { p.onTap(r.x + r.w * 0.5, r.y + r.h * 0.5); }
 function okConfirm(p) { p.onTap(p.askOk.x + p.askOk.w * 0.5, p.askOk.y + p.askOk.h * 0.5); }
 
 const isAuto = function (k) { return k.indexOf('yj_auto_v3_') === 0; };
-const isManual = function (k) { return k.indexOf('yj_man_v2_') === 0; };
+const isManual = function (k) {
+  /* 手动档现在是「索引 + 每册一 key」，v2 大数组只在迁移时读 */
+  if (k.indexOf('yj_man_idx_') === 0) return true;
+  return k.indexOf('yj_man_') === 0 &&
+    k.indexOf('_v2_') < 0 && k.indexOf('_idx_') < 0 && k.indexOf('_mig_') < 0;
+};
 
 /* 19 路围棋的假棋谱：每步整盘变一次，只用来撞配额 */
 function stepsOf(turns) {

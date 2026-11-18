@@ -209,7 +209,7 @@ function savePrefix(uid) { return 'yj_save_u_' + uid; }
    这样删号漏掉的格子、开发机上的测试账号、旧版本前缀都会自己消失。 */
 const USER_KEY_PREFIXES = [
   'yj_auto_v3_', 'yj_auto_v2_', 'yj_save_v1_', 'yj_man_v2_',
-  'yj_rep_idx_', 'yj_rep_', 'yj_auto_idx_', 'yj_man_idx_', 'yj_save_mig_v3|'
+  'yj_rep_idx_', 'yj_rep_', 'yj_auto_idx_', 'yj_man_', 'yj_save_mig_v3|'
 ];
 
 function sweep() {

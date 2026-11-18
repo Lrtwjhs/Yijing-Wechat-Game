@@ -10,7 +10,10 @@ const Budget = require('./budget.js');
 
 const AUTO_PREFIX = 'yj_auto_v3_';
 const V2_PREFIX = 'yj_auto_v2_';
-const MANUAL_KEY = 'yj_man_v2_';
+const MANUAL_KEY = 'yj_man_v2_';      /* 旧结构：一人一 key 存全部，仅作迁移来源 */
+const MAN_INDEX = 'yj_man_idx_';      /* 手动档索引：id/game/side/lv/mv/ts/bytes/hasSteps */
+const MAN_ITEM = 'yj_man_';           /* 每册一 key：yj_man_<uid>_<id> */
+const MAN_MIGRATED = 'yj_man_mig_v3'; /* 手动档拆分迁移标记 */
 const MIGRATED_KEY = 'yj_save_mig_v3';
 const LEGACY_PREFIX = 'yj_save_v1_';
 const MAX_MANUAL = 100;
@@ -37,11 +40,19 @@ function drop(key) {
   try { wx.removeStorageSync(key); } catch (e) {}
 }
 
+/* 标记位：read() 只认对象，数字/布尔标记要单独读 */
+function flagOn(key) {
+  try {
+    const v = wx.getStorageSync(key);
+    return v === 1 || v === true || v === '1';
+  } catch (e) { return false; }
+}
+
 /* 旧键迁移：只在首次读取该账号时跑一次 */
 function migrate(uid) {
   if (!uid) return;
   const flag = MIGRATED_KEY + '|' + uid;
-  if (read(flag)) return;
+  if (flagOn(flag)) return;
   for (let i = 0; i < MOD.META.length; i++) {
     const gid = MOD.META[i].id;
     const sides = MOD.sides(gid);
@@ -97,40 +108,89 @@ function clearAuto(uid, game, lv, side) {
   drop(autoKey(uid, game, lv, side));
 }
 
-function listManual(uid) {
-  if (!uid) return [];
+/* ---------- 手动档：索引 + 每册一 key ---------- */
+
+function manIdxKey(uid) { return MAN_INDEX + keyOf(uid); }
+function manItemKey(uid, id) { return MAN_ITEM + keyOf(uid) + '_' + id; }
+
+/* 旧结构（yj_man_v2_<uid> 一个大数组）拆成一册一 key，只在首次读到时跑一次 */
+function migrateManual(uid) {
+  if (!uid) return;
+  const flag = MAN_MIGRATED + '|' + uid;
+  if (flagOn(flag)) return;
   const arr = read(MANUAL_KEY + uid);
-  if (!arr || !arr.length) return [];
-  return arr.slice();
+  if (Array.isArray(arr) && arr.length) {
+    const idx = [];
+    for (let i = 0; i < arr.length && idx.length < MAX_MANUAL; i++) {
+      const rec = arr[i];
+      if (!rec || !rec.id || !rec.snap) continue;
+      write(manItemKey(uid, rec.id), rec);
+      idx.push({
+        id: rec.id, game: rec.game, side: rec.side, lv: rec.lv,
+        mv: rec.mv | 0, ts: rec.ts || 0,
+        bytes: JSON.stringify(rec).length,
+        hasSteps: !!(rec.steps && rec.steps.length)
+      });
+    }
+    write(manIdxKey(uid), idx);
+    drop(MANUAL_KEY + uid);
+  }
+  write(flag, 1);
+}
+
+/* 索引：列表、计数、删除都只读它，不再碰每册正文 */
+function manIndex(uid) {
+  if (!uid) return [];
+  migrateManual(uid);
+  const a = read(manIdxKey(uid));
+  return Array.isArray(a) ? a : [];
+}
+
+function listManual(uid) {
+  const idx = manIndex(uid);
+  const out = [];
+  for (let i = 0; i < idx.length; i++) {
+    const rec = read(manItemKey(uid, idx[i].id));
+    if (rec) out.push(rec);
+  }
+  return out;
 }
 
 function addManual(uid, snap, meta) {
   if (!uid) return { ok: false, msg: '访客不留存档' };
-  const arr = listManual(uid);
-  if (arr.length >= MAX_MANUAL) return { ok: false, msg: '手动存档已满 ' + MAX_MANUAL + ' 局' };
+  const idx = manIndex(uid);
+  if (idx.length >= MAX_MANUAL) return { ok: false, msg: '手动存档已满 ' + MAX_MANUAL + ' 局' };
   const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const rec = {
     id: id, game: meta.game, side: meta.side, lv: meta.lv,
     mv: snap.mv | 0, ts: Date.now(), snap: snap
   };
+  const bytes = JSON.stringify(rec).length;
   /* 每人 3.1MB：这一册写下去是否还装得下 */
-  if (!Budget.fits(uid, JSON.stringify(rec).length + 16)) {
+  if (!Budget.fits(uid, bytes + 32)) {
     return { ok: false, code: 'full', msg: '存储空间不足，删几册再存' };
   }
-  arr.unshift(rec);
-  if (!write(MANUAL_KEY + uid, arr.slice(0, MAX_MANUAL))) {
+  if (!write(manItemKey(uid, id), rec)) {
     return { ok: false, code: 'io', msg: '存储写入失败 · 异常暂时不可写 · 请稍后重试' };
   }
-  return { ok: true, id: id, n: arr.length };
+  idx.unshift({
+    id: id, game: rec.game, side: rec.side, lv: rec.lv, mv: rec.mv,
+    ts: rec.ts, bytes: bytes, hasSteps: !!(snap.steps && snap.steps.length)
+  });
+  if (!write(manIdxKey(uid), idx)) {
+    drop(manItemKey(uid, id));   /* 索引没写成，正文也撤回，不留孤儿 */
+    return { ok: false, code: 'io', msg: '存储写入失败 · 异常暂时不可写 · 请稍后重试' };
+  }
+  return { ok: true, id: id, n: idx.length };
 }
 
 function removeManual(uid, id) {
-  if (!uid) return;
-  const arr = listManual(uid).filter(function (it) { return it.id !== id; });
-  write(MANUAL_KEY + uid, arr);
+  if (!uid || !id) return;
+  drop(manItemKey(uid, id));
+  write(manIdxKey(uid), manIndex(uid).filter(function (it) { return it.id !== id; }));
 }
 
-function countManual(uid) { return listManual(uid).length; }
+function countManual(uid) { return manIndex(uid).length; }
 
 /* 删账号时清掉它名下所有存档：自动档每格一 key、手动档、迁移标记与索引 */
 function dropAll(uid) {
@@ -139,7 +199,8 @@ function dropAll(uid) {
   const bases = [
     AUTO_PREFIX + keyOf(uid) + '|',
     V2_PREFIX + keyOf(uid) + '|',
-    LEGACY_PREFIX + keyOf(uid) + '|'
+    LEGACY_PREFIX + keyOf(uid) + '|',
+    MAN_ITEM + keyOf(uid) + '_'
   ];
   for (let i = 0; i < ks.length; i++) {
     for (let j = 0; j < bases.length; j++) {
@@ -147,8 +208,9 @@ function dropAll(uid) {
     }
   }
   drop(MANUAL_KEY + uid);
+  drop(MAN_INDEX + keyOf(uid));
+  drop(MAN_MIGRATED + '|' + uid);
   drop('yj_auto_idx_' + uid);
-  drop('yj_man_idx_' + uid);
   drop(MIGRATED_KEY + '|' + uid);
 }
 

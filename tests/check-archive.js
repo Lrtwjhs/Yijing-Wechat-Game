@@ -140,7 +140,7 @@ const rOk = A.confirm.rOk;
 A.onTap(rOk.x + rOk.w * 0.5, rOk.y + rOk.h * 0.5);
 ok(!wx.getStorageSync(Saves.autoKey(uid, 'gomoku', 2, 'black')), '自动档已删');
 ok(A.auto.length === 0, '自动列表清空');
-ok(A.manual.length === 2 && (wx.getStorageSync('yj_man_v2_' + uid) || []).length === 2,
+ok(A.manual.length === 2 && (wx.getStorageSync('yj_man_idx_' + uid) || []).length === 2,
   '删自动不影响手动', A.manual.length);
 
 /* 排版：列表放满五条，两档宽度都不出界、不叠字 */
