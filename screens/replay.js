@@ -315,7 +315,8 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
     infoParts.push({ t: sideTxt, f: T.sans(12, 500), c: T.ink2, g: 0.6, sp: 7 });
     infoParts.push({ t: '·', f: T.serif(11, 400), c: T.ink2, g: 0, sp: 7 });
   }
-  infoParts.push({ t: vWord, f: T.serif(14, 600), c: vColor, g: 0.5 });
+  /* 胜负两侧的间隔点要对称：左右各留 7，不能只留一侧 */
+  infoParts.push({ t: vWord, f: T.serif(14, 600), c: vColor, g: 0.5, sp: 7 });
   infoParts.push({ t: '·', f: T.serif(11, 400), c: T.ink2, g: 0, sp: 7 });
   infoParts.push({ t: Rank.nameOf(rec.lv) + '境', f: T.serif(13, 500), c: T.ink, g: 1.2 });
   segs(ctx, infoParts, W * 0.5, infoTop);
