@@ -57,7 +57,7 @@ strict = false;
 store = {};
 const R2 = SC.storageCheck();
 ok(R2.ok === false, '判定为不通过');
-ok(R2.items[1][1] === '竟然写进去了', '单键 1MB 未被拒被标出', R2.items[1][1]);
+ok(R2.items[1][1] === '未拦截', '单键 1MB 未拦截只记录、不判负', R2.items[1][1]);
 ok(R2.items[2][1] === '80 块后仍能写', '写满未被拒被标出', R2.items[2][1]);
 ok(Object.keys(store).every(k => k.indexOf('__qa_') !== 0), '宽松环境同样清理干净', Object.keys(store).length + ' 个键');
 
