@@ -266,10 +266,10 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const by = top + infoH + infoGap;
   /* 三行（主题圆点 / 执子·胜负·境界 / 手数·用时）在页头与棋面之间等距排开：
      四条空白一样宽，整组自然上下居中 */
-  const ink1 = 14, ink2 = 16, ink3 = 13;
+  const ink1 = 16, ink2 = 13, ink3 = 12;
   const rowGap = Math.max(6, (by - headBottom - ink1 - ink2 - ink3) / 4);
   const dotsCY = headBottom + rowGap + ink1 * 0.5;
-  const infoTop = headBottom + rowGap * 2 + ink1 + ink2 * 0.5 + 0.38 * 14;
+  const infoTop = headBottom + rowGap * 2 + ink1 + ink2 * 0.5 + 0.38 * 13;
   const infoBase2 = headBottom + rowGap * 3 + ink1 + ink2 + ink3 * 0.5 + 0.38 * 12;
 
   if (this.engine) this.engine.draw(ctx, { x: bx, y: by, w: bw, h: bh });
@@ -308,15 +308,15 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const total = rec.steps.length;
   const vWord = VERDICT[rec.res] || '—';
   const vColor = rec.res === 'win' ? T.jade : (rec.res === 'draw' ? T.gold : T.accent);
-  /* 执子 → 胜负 → 境界：同一条信息带，字号只差一档，不做大字压小字 */
+  /* 执子 → 胜负 → 境界：同一字体、同一字号，只有胜负取色 */
   const infoParts = [];
   const sideTxt = this._sideName();
   if (sideTxt) {
-    infoParts.push({ t: sideTxt, f: T.sans(12, 500), c: T.ink2, g: 0.6, sp: 7 });
+    infoParts.push({ t: sideTxt, f: T.serif(13, 500), c: T.ink, g: 0.6, sp: 7 });
     infoParts.push({ t: '·', f: T.serif(11, 400), c: T.ink2, g: 0, sp: 7 });
   }
   /* 胜负两侧的间隔点要对称：左右各留 7，不能只留一侧 */
-  infoParts.push({ t: vWord, f: T.serif(14, 600), c: vColor, g: 0.5, sp: 7 });
+  infoParts.push({ t: vWord, f: T.serif(13, 500), c: vColor, g: 0.6, sp: 7 });
   infoParts.push({ t: '·', f: T.serif(11, 400), c: T.ink2, g: 0, sp: 7 });
   infoParts.push({ t: Rank.nameOf(rec.lv) + '境', f: T.serif(13, 500), c: T.ink, g: 1.2 });
   segs(ctx, infoParts, W * 0.5, infoTop);
