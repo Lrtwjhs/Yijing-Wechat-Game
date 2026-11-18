@@ -199,10 +199,10 @@ ok(outs.length === 0, '回放文字不出界', outs.length ? outs.map(function (
 ok(Probe.overlaps(prb.list, 0.5).length === 0, '回放文字不叠字');
 const allText = prb.list.map(function (b) { return b.text; }).join('');
 ok(allText.indexOf('复') >= 0 && allText.indexOf('盘') >= 0, '页标题含「复盘」');
-ok(allText.indexOf('逆') >= 0 || allText.indexOf('旅') >= 0, '回放页有通用落款诗句');
-const poem = prb.list.filter(function (b) { return b.text === '逆'; })[0];
+ok(allText.indexOf('覆') >= 0 || allText.indexOf('观') >= 0, '回放页有复盘落款诗句');
+const poem = prb.list.filter(function (b) { return b.text === '覆'; })[0];
 const ctrlHit = rv.hits.filter(function (h) { return h.type === 'ctrl'; })[0];
-ok(!!poem && !!ctrlHit && ctrlHit.y + ctrlHit.h <= poem.y0 + 1, '控制条落在通用落款上方',
+ok(!!poem && !!ctrlHit && ctrlHit.y + ctrlHit.h <= poem.y0 + 1, '控制条落在落款上方',
   poem ? ('控制条底 ' + (ctrlHit.y + ctrlHit.h) + ' / 落款顶 ' + poem.y0) : '未找到落款');
 ok(!!rv.engine, '回放建起了引擎');
 const st0 = Replay.unpack(saved[0].steps[0]);
@@ -227,6 +227,11 @@ const vWord = saved[0].res === 'win' ? '胜' : (saved[0].res === 'draw' ? '和' 
 const vRank = Rank.nameOf(saved[0].lv).charAt(0);
 const vB = lastOf(vWord), vR = lastOf(vRank), vS = lastOf('第'), vT = lastOf('秒');
 ok(!!vB && !!vR && vB.y === vR.y, '胜负与境界同一行');
+const vSide = lastOf('执');
+ok(!!vSide && !!vB && Math.abs(vSide.y - vB.y) < 1, '执子写在胜负之前',
+  vSide ? (vSide.t + ' / ' + vSide.y + ' / ' + vB.y) : '未找到执子');
+const vBox = prb.list.filter(function (b) { return b.text === vWord; })[0];
+ok(!!vBox && vBox.size <= 14.5, '胜负字号不压过信息带', vBox && vBox.size);
 ok(!!vS && !!vT && Math.abs(vS.y - vT.y) < 1, '手数与用时同一行', vS && (vS.y + ' / ' + (vT && vT.y)));
 ok(!!vB && !!vS && vS.y - vB.y >= 24, '两行行距 ≥24（不糊在一起）', vB && (vB.y + ' / ' + vS.y));
 ok(!!vB && !!vR && vB.c !== vR.c, '胜负与境界颜色不同', vB && (vB.c + ' / ' + vR.c));

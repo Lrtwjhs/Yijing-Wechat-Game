@@ -88,6 +88,19 @@ Review.prototype.animating = function () {
   return false;
 };
 
+/* 执子名：记录存的是 side id，按棋种取侧名；手动存档带 sideName 就直接用 */
+Review.prototype._sideName = function () {
+  const rec = this.rec;
+  if (!rec) return '';
+  if (rec.sideName) return rec.sideName;
+  const mod = MOD.mod(rec.game);
+  const sides = (mod && mod.sides) || [];
+  for (let i = 0; i < sides.length; i++) {
+    if (sides[i].id === rec.side) return sides[i].name;
+  }
+  return '';
+};
+
 Review.prototype.layout = function (W, H, safeTop, safeBottom) {
   return { W: W, H: H, head: { bottom: P.headBottom(W, safeTop || 0) } };
 };
@@ -201,7 +214,11 @@ Review.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   else this._drawOne(ctx, W, H, safeTop || 0, safeBottom || 0);
 
   const f = P.footPin(0, H, safeBottom || 0, {});
-  P.foot(ctx, W, f.lineTop, { sealTop: f.sealTop, verY: f.verTop });
+  P.foot(ctx, W, f.lineTop, {
+    sealTop: f.sealTop, verY: f.verTop,
+    /* 复盘页的落款句：覆局如镜，得失自见 */
+    poem: '覆局观心 · 得失自明'
+  });
 };
 
 Review.prototype._head = function (ctx, W, safeTop, title, en) {
@@ -225,7 +242,7 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
 
   const padX = PADX;
   const headBottom = P.headBottom(W, safeTop);
-  const infoH = 80;          /* 三行：主题圆点 / 胜负·境界 / 手数·用时 */
+  const infoH = 70;          /* 三行：主题圆点 / 执子·胜负·境界 / 手数·用时 */
   const infoGap = 10;        /* 信息带 → 棋面 */
   const spdGap = 12;         /* 棋面 → 倍速条 */
   const ctrlGap = 8;         /* 倍速条 → 控制条 */
@@ -245,18 +262,18 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const bh = bw * k;
   const blockH = infoH + infoGap + bh + spdGap + SPD_H + ctrlGap + ctrlH;
   const top = regionTop + Math.max(0, (regionBottom - regionTop - blockH) * 0.5);
-  /* 三行等距：圆点中心 → 胜负基线 33 → 手数基线 24，字面上下各留 8 */
-  const dotsCY = top + 14;
-  const infoTop = top + 47;
-  const infoBase2 = top + 71;
+  /* 三行等距：圆点字面 6~18，胜负 26~44，手数 52~64 */
+  const dotsCY = top + 12;
+  const infoTop = top + 40;
+  const infoBase2 = top + 64;
   const bx = (W - bw) * 0.5;
   const by = top + infoH + infoGap;
 
   if (this.engine) this.engine.draw(ctx, { x: bx, y: by, w: bw, h: bh });
 
-  /* 主题圆点：五枚 14px，gap 11，整行居中在胜负之上；点一下即换肤 */
+  /* 主题圆点：五枚 12px，gap 10，整行居中在胜负之上；点一下即换肤 */
   const themes = T.list();
-  const dr = 7, dgap = 11;
+  const dr = 6, dgap = 10;
   const dotsW = themes.length * dr * 2 + (themes.length - 1) * dgap;
   const dotsX = (W - dotsW) * 0.5;
   for (let i = 0; i < themes.length; i++) {
@@ -278,7 +295,7 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
     }
     this.hits.push({
       type: 'theme', id: th.id, fixed: true,
-      x: x - dr - 6, y: dotsCY - dr - 6, w: 26, h: 26, pk: 'th' + i
+      x: x - 13, y: dotsCY - 13, w: 26, h: 26, pk: 'th' + i
     });
   }
 
@@ -288,11 +305,17 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const total = rec.steps.length;
   const vWord = VERDICT[rec.res] || '—';
   const vColor = rec.res === 'win' ? T.jade : (rec.res === 'draw' ? T.gold : T.accent);
-  segs(ctx, [
-    { t: vWord, f: T.serif(18, 600), c: vColor, g: 0.5 },
-    { t: '·', f: T.serif(12, 400), c: T.ink2, g: 0, sp: 8 },
-    { t: Rank.nameOf(rec.lv) + '境', f: T.serif(13, 500), c: T.ink, g: 1.5 }
-  ], W * 0.5, infoTop);
+  /* 执子 → 胜负 → 境界：同一条信息带，字号只差一档，不做大字压小字 */
+  const infoParts = [];
+  const sideTxt = this._sideName();
+  if (sideTxt) {
+    infoParts.push({ t: sideTxt, f: T.sans(12, 500), c: T.ink2, g: 0.6, sp: 7 });
+    infoParts.push({ t: '·', f: T.serif(11, 400), c: T.ink2, g: 0, sp: 7 });
+  }
+  infoParts.push({ t: vWord, f: T.serif(14, 600), c: vColor, g: 0.5 });
+  infoParts.push({ t: '·', f: T.serif(11, 400), c: T.ink2, g: 0, sp: 7 });
+  infoParts.push({ t: Rank.nameOf(rec.lv) + '境', f: T.serif(13, 500), c: T.ink, g: 1.2 });
+  segs(ctx, infoParts, W * 0.5, infoTop);
   segs(ctx, [
     { t: '第 ' + (this.step + 1) + ' / ' + total + ' 手', f: T.sans(12, 500), c: T.ink2, g: 0.4, sp: 6 },
     { t: '·', f: T.sans(12, 400), c: T.ink2, g: 0, sp: 6 },

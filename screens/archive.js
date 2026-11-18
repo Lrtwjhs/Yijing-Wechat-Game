@@ -17,7 +17,7 @@ const Confirm = require('../core/confirm.js');
 const Weave = require('../core/weave.js');
 
 const PADX = 18;
-const ROW_H = 60;
+const ROW_H = 64;
 const ROW_GAP = 6;
 const TAB_H = 34;
 const PER_PAGE = 5;
@@ -88,9 +88,9 @@ Archive.prototype.layout = function (W, H, safeTop, safeBottom) {
   const headBottom = P.headBottom(W, top);
   /* 与注册页同一锚点：页头下 24 起题 */
   const hy = headBottom + 24;
-  const tabsY = hy + 84;
-  const subY = tabsY + TAB_H + 18;
-  const listTop = subY + 30;
+  const tabsY = hy + 78;
+  const subY = tabsY + TAB_H + 14;
+  const listTop = subY + 20;
   const foot = P.footPin(0, H, safeBottom, {});
   /* 页脚分页至少让开五条行卡：行卡底 + 27 才放得下 26 的圆钮 */
   const rowsEnd = listTop + PER_PAGE * (ROW_H + ROW_GAP) - ROW_GAP;
@@ -273,25 +273,24 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
 
   const totalW = acts.length * 40 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
-  /* 按钮与棋种名同一行（不再垂直居中），把整行宽度让给下面那行
-     胜负 / 执子 / 手数 / 境界 / 时间，避免日期压到按钮上 */
-  const py = y + 9;
+  /* 按钮在卡内垂直居中；下面那行描述压到按钮下沿之下，互不相碰 */
+  const py = y + 20;
   for (let i = 0; i < acts.length; i++) {
     const label = acts[i];
     const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '继续' ? 'jade' : 'neutral');
     const bx = bx0 + i * 46;
     const pk = 'ar:' + this.tab + ':' + this.sub + ':' + idx + ':' + i;
-    this._pill(ctx, bx, py, 40, 24, label, tone, pk);
+    this._pill(ctx, bx, py, 40, 22, label, tone, pk);
     this.hits.push({
       type: 'act', act: label, item: item,
-      x: bx, y: py, w: 40, h: 24, pk: pk
+      x: bx, y: py, w: 40, h: 22, pk: pk
     });
   }
 
   const meta = MOD.meta(item.game) || { name: '对局' };
   ctx.font = T.kai(18, 400);
   ctx.fillStyle = T.ink;
-  UI.drawSpacedText(ctx, meta.name, x + 22, P.baseline(y + 12, 18), 2, 'left');
+  UI.drawSpacedText(ctx, meta.name, x + 22, P.baseline(y + 24, 18), 2, 'left');
 
   let line;
   const sd = sideNameOf(item);
@@ -313,7 +312,7 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
     ctx.font = T.sans(fs, 400);
   }
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 38, fs), 0.4, 'left');
+  UI.drawSpacedText(ctx, line, lineX, P.baseline(y + 45, fs), 0.4, 'left');
 
   this.hits.push({ type: 'row', item: item, x: x, y: y, w: w, h: ROW_H });
 };
