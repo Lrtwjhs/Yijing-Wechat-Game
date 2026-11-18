@@ -113,11 +113,17 @@ const app = {
   },
   openPlay: function (gameId, levelN, side, opts) {
     UI.press.reset();
-    const p = new Play(app, gameId, { levelN: levelN, side: side, resume: !!(opts && opts.resume) });
+    opts = opts || {};
+    const p = new Play(app, gameId, {
+      levelN: levelN, side: side,
+      resume: !!opts.resume,
+      snap: opts.snap || null
+    });
     if (!p.engine) {
       app.toast('该棋种迁移中');
       return;
     }
+    if (opts.replace && stack.length) stack.pop();   /* 读档换局：不叠两层对局 */
     stack.push(p);
     dirty = true;
   },
