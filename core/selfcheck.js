@@ -352,7 +352,7 @@ function run(env) {
 
 module.exports = {
   /* 正式包关着；要做真机验收时改 true 重新编译，测完改回 */
-  on: true,
+  on: false,
   LV: LV,
   PLIES: PLIES,
   SPARSE: SPARSE,

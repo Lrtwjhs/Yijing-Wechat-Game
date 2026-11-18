@@ -854,7 +854,7 @@
     initZob();
     /* 层内分片：旧写法同步算完一整层（单片冻结 500~650ms），
        现改为每片算到 SLICE_MS 就主动让出主线程，一层跨多片算完，深度不变。 */
-    var SLICE_MS = 60;
+    var SLICE_MS = 16;
     var deadline = Date.now() + CFG.total;
     var nodeCount = [0], tt = new Map(), lastGood = null;
     var plan = CFG.plan;
