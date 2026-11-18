@@ -2030,10 +2030,16 @@ Play.prototype.drawReader = function (ctx, W, H) {
   ctx.textAlign = 'center';
   ctx.font = T.serif(10.5, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '共 ' + items.length + ' 局 · 第 ' + (this.reader.page + 1) + ' / ' + pages + ' 页',
-    cx + cw * 0.5, py, 0.6, 'center');
-  this.readerRects.prev = { x: cx + cw * 0.5 - 108, y: py - 14, w: 28, h: 28 };
-  this.readerRects.next = { x: cx + cw * 0.5 + 80, y: py - 14, w: 28, h: 28 };
+  const pageTxt = '共 ' + items.length + ' 局 · 第 ' + (this.reader.page + 1) + ' / ' + pages + ' 页';
+  UI.drawSpacedText(ctx, pageTxt, cx + cw * 0.5, py, 0.6, 'center');
+  /* 圆钮按文字实际宽度定位：左右各留 14px，圆心再比基线高 4（贴着字的视觉中线），
+     这样窄屏和位数变化都不会顶到字 */
+  const tw = UI.measureSpaced(ctx, pageTxt, 0.6);
+  const rr = 14, gapP = 14;
+  const pcx = cx + cw * 0.5 - tw * 0.5 - gapP - rr;
+  const ncx = cx + cw * 0.5 + tw * 0.5 + gapP + rr;
+  this.readerRects.prev = { x: pcx - rr, y: py - 4 - rr, w: rr * 2, h: rr * 2 };
+  this.readerRects.next = { x: ncx - rr, y: py - 4 - rr, w: rr * 2, h: rr * 2 };
   const prevOn = this.reader.page > 0, nextOn = this.reader.page < pages - 1;
   this._readerArrow(ctx, this.readerRects.prev, -1, prevOn);
   this._readerArrow(ctx, this.readerRects.next, 1, nextOn);
