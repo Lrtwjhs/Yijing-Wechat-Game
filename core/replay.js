@@ -1,4 +1,4 @@
-/* 弈境 · 复盘棋谱
+/* 弈境 · 棋谱
    yj_hist_v1 只存结果摘要（棋种/胜负/手数/时长），回放需要每一手的局面，
    故另立一档：终局时把对局中逐手抓的引擎快照一并存下。
 
@@ -6,22 +6,32 @@
    是各引擎自己的口径，restore() 回来就能画。快照里只删三样与绘制无关的
    大件：悔棋栈 h、重复局面表 rk、五子棋手顺 sq。
 
+   一局只有一条记录，用 pinned 分出两组，不复制、不另起一份：
+     · 最近：未收藏的棋谱，只留最新 10 局；
+     · 手动：用户「存谱」后的棋谱，最多 100 局。
+   「存谱」就是就地置 pinned —— 这条记录从「最近」移到「手动」，条数不变。
+   删除即删记录；手动满 100 时拒绝并提示先删旧谱。
+
    体积：棋盘按每格一位 base36（先 +20 偏置，覆盖各棋种的负数编码），
-   19 路围棋一步约 370 字节。每人最多留 100 局，但真正先撞到的是全机总量：
-   wx 单个 key 上限 1MB，这里压在 800KB，超出按时间淘汰最旧的整局。
-   故「100 局」是上限而非保证——长局多的账号会先按时间丢老局。 */
+   19 路围棋一步约 370 字节。全机总量压在 800KB（wx 单个 key 上限 1MB），
+   超出时先丢未收藏的旧局，再丢收藏的旧局。 */
 
 const KEY = 'yj_replay_v1';
-const MAX_GAMES = 100;         /* 每人 */
+const MAX_RECENT = 10;         /* 最近：每人未收藏的局数 */
+const MAX_PINNED = 100;        /* 手动：每人收藏的局数 */
 const MAX_TOTAL = 800 * 1024;  /* 全机序列化长度 */
 
 function all() {
+  let a;
   try {
     const v = wx.getStorageSync(KEY);
-    return (v && typeof v === 'object') ? v : {};
+    a = (v && typeof v === 'object') ? v : {};
   } catch (e) {
     return {};
   }
+  /* 旧数据没有 id / pinned：读时补齐并顺手裁到新口径，只写一次 */
+  if (normalizeAll(a)) save(a);
+  return a;
 }
 
 function save(a) {
@@ -33,6 +43,10 @@ function arrOf(a, uid) {
   let arr = a[uid];
   if (Object.prototype.toString.call(arr) !== '[object Array]') arr = a[uid] = [];
   return arr;
+}
+
+function newId(ts) {
+  return 'r' + (ts || Date.now()).toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
 /* 一格一字符；超出 [-20, 15] 的编码退回数字数组，宁大勿错 */
@@ -80,43 +94,86 @@ function unpack(o) {
   return st;
 }
 
-/* 按总长度淘汰最旧的整局：每人的数组都是「新的在前」 */
-function trimAll(a) {
-  let len = 0;
-  const owner = [];
+/* 读入时的整理：补 id、补 pinned、去重、按上限裁剪。
+   每人的数组都是「新的在前」，故超额时直接丢后面的。
+   返回是否改动过（改动过才回写）。 */
+function normalizeAll(a) {
+  let changed = false;
   for (const u in a) {
-    if (Object.prototype.toString.call(a[u]) !== '[object Array]') { a[u] = []; continue; }
+    const arr = a[u];
+    if (Object.prototype.toString.call(arr) !== '[object Array]') {
+      a[u] = [];
+      changed = true;
+      continue;
+    }
+    /* 一律按时间倒序整理：正常写入本就是新在前，这里顺带修好旧档里可能颠倒的顺序 */
+    const sorted = arr.slice().sort(function (x, y) {
+      return ((y && y.ts) || 0) - ((x && x.ts) || 0);
+    });
+    for (let i = 0; i < sorted.length; i++) if (sorted[i] !== arr[i]) { changed = true; break; }
+
+    const out = [];
+    const seen = {};
+    let nRecent = 0, nPinned = 0;
+    for (let i = 0; i < sorted.length; i++) {
+      const r = sorted[i];
+      if (!r || !r.steps || !r.steps.length) { changed = true; continue; }
+      if (!r.id) { r.id = newId(r.ts); changed = true; }
+      if (typeof r.pinned !== 'boolean') { r.pinned = !!r.pinned; changed = true; }
+      if (seen[r.id]) { changed = true; continue; }
+      seen[r.id] = true;
+      if (r.pinned) {
+        if (++nPinned > MAX_PINNED) { changed = true; continue; }
+      } else if (++nRecent > MAX_RECENT) {
+        changed = true;
+        continue;
+      }
+      out.push(r);
+    }
+    if (out.length !== arr.length) changed = true;
+    a[u] = out;
+  }
+  return changed;
+}
+
+/* 按总长度淘汰整局：先丢未收藏的旧局，再丢收藏的旧局 */
+function trimAll(a) {
+  const items = [];
+  let len = 0;
+  for (const u in a) {
     for (let i = 0; i < a[u].length; i++) {
       const s = JSON.stringify(a[u][i]);
       len += s.length;
-      owner.push({ u: u, i: i, len: s.length, ts: a[u][i].ts || 0 });
+      items.push({ u: u, rec: a[u][i], len: s.length });
     }
   }
   if (len <= MAX_TOTAL) return;
-  /* 旧的先删；同一账号内也要保持「新的在前」 */
-  owner.sort(function (x, y) { return x.ts - y.ts; });
-  const drop = {};
-  for (let i = 0; i < owner.length && len > MAX_TOTAL; i++) {
-    drop[owner[i].u + '#' + owner[i].i] = true;
-    len -= owner[i].len;
-  }
-  for (const u in a) {
-    const src = a[u], out = [];
-    for (let i = 0; i < src.length; i++) if (!drop[u + '#' + i]) out.push(src[i]);
-    a[u] = out;
+  items.sort(function (x, y) {
+    const px = x.rec.pinned ? 1 : 0, py = y.rec.pinned ? 1 : 0;
+    if (px !== py) return px - py;
+    return (x.rec.ts || 0) - (y.rec.ts || 0);
+  });
+  for (let i = 0; i < items.length && len > MAX_TOTAL; i++) {
+    const arr = a[items[i].u];
+    const j = arr.indexOf(items[i].rec);
+    if (j >= 0) arr.splice(j, 1);
+    len -= items[i].len;
   }
 }
 
+/* 新局一律进「最近」，要收藏由用户点「存谱」 */
 function push(rec, uid) {
   if (!uid || !rec || !rec.steps || !rec.steps.length) return false;
   const a = all();
   const arr = arrOf(a, uid);
   if (!arr) return false;
+  rec.id = rec.id || newId(rec.ts);
+  rec.pinned = false;
   arr.unshift(rec);
-  if (arr.length > MAX_GAMES) arr.length = MAX_GAMES;
+  normalizeAll(a);
   trimAll(a);
   save(a);
-  return true;
+  return rec.id;
 }
 
 /* 新的在前；返回的是存储里的紧凑对象，回放时再 unpack */
@@ -124,6 +181,52 @@ function list(uid) {
   const a = all();
   const arr = a[uid];
   return Object.prototype.toString.call(arr) === '[object Array]' ? arr.slice() : [];
+}
+
+function recent(uid) {
+  return list(uid).filter(function (r) { return !r.pinned; });
+}
+
+function pinned(uid) {
+  return list(uid).filter(function (r) { return !!r.pinned; });
+}
+
+function find(uid, id) {
+  if (!uid || !id) return null;
+  const arr = list(uid);
+  for (let i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
+  return null;
+}
+
+/* 存谱：就地置 pinned（从「最近」移到「手动」），满 100 时拒绝 */
+function pin(uid, id) {
+  if (!uid || !id) return { ok: false, msg: '棋谱不存在' };
+  const a = all();
+  const arr = arrOf(a, uid);
+  let rec = null, n = 0;
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i].id === id) rec = arr[i];
+    if (arr[i].pinned) n++;
+  }
+  if (!rec) return { ok: false, msg: '棋谱不存在' };
+  if (rec.pinned) return { ok: true };
+  if (n >= MAX_PINNED) return { ok: false, msg: '手动存谱已满 ' + MAX_PINNED + ' 局，删几局旧谱再存' };
+  rec.pinned = true;
+  save(a);
+  return { ok: true };
+}
+
+function remove(uid, id) {
+  if (!uid || !id) return false;
+  const a = all();
+  const arr = arrOf(a, uid);
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i].id !== id) continue;
+    arr.splice(i, 1);
+    save(a);
+    return true;
+  }
+  return false;
 }
 
 function count() {
@@ -143,10 +246,16 @@ function drop(uid) {
 
 module.exports = {
   KEY: KEY,
-  MAX_GAMES: MAX_GAMES,
+  MAX_RECENT: MAX_RECENT,
+  MAX_PINNED: MAX_PINNED,
   MAX_TOTAL: MAX_TOTAL,
   push: push,
   list: list,
+  recent: recent,
+  pinned: pinned,
+  find: find,
+  pin: pin,
+  remove: remove,
   count: count,
   drop: drop,
   pack: pack,

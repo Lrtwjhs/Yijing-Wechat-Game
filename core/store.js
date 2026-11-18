@@ -9,6 +9,7 @@ const RESERVED = ['访客', '无迹访客', '游客', '电脑', 'ai', 'guest'];
 
 /* 流水独立成模块；hist 不反过来依赖 store，故无循环 require */
 const Hist = require('./hist.js');
+const Replay = require('./replay.js');
 
 function read(key, fallback) {
   try {
@@ -156,6 +157,7 @@ function remove(id) {
   write(KEY_USERS, d);
   dropStats(id);
   try { wx.removeStorageSync(savePrefix(id)); } catch (e) {}
+  Replay.drop(id);    /* 棋谱一并清掉，否则会一直占着全机的棋谱配额 */
   Hist.drop(id);      /* 流水一并清掉，同 App 版 deleteUser */
 }
 
@@ -191,6 +193,7 @@ function pruneLong() {
   for (let k = 0; k < gone.length; k++) {
     dropStats(gone[k]);
     try { wx.removeStorageSync(savePrefix(gone[k])); } catch (e) {}
+    Replay.drop(gone[k]);
     Hist.drop(gone[k]);
   }
   return gone.length;
