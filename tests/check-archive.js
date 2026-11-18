@@ -55,7 +55,7 @@ const uid = ua.user.id;
 Store.setActive(uid);
 
 const snap = { e: { bd: '0000' }, lv: 2, mv: 7, ts: Date.now() - 60000 };
-wx.setStorageSync(Saves.autoKey(uid, 'gomoku', 'black'), snap);
+wx.setStorageSync(Saves.autoKey(uid, 'gomoku', 2, 'black'), snap);
 
 const step = Replay.pack({ n: 1, bd: [0, 1], turn: 1 });
 const ids = [];
@@ -138,7 +138,7 @@ A.onTap(del.x + del.w * 0.5, del.y + del.h * 0.5);
 render(A);
 const rOk = A.confirm.rOk;
 A.onTap(rOk.x + rOk.w * 0.5, rOk.y + rOk.h * 0.5);
-ok(!wx.getStorageSync(Saves.autoKey(uid, 'gomoku', 'black')), '自动档已删');
+ok(!wx.getStorageSync(Saves.autoKey(uid, 'gomoku', 2, 'black')), '自动档已删');
 ok(A.auto.length === 0, '自动列表清空');
 ok(A.manual.length === 2 && (wx.getStorageSync('yj_man_v2_' + uid) || []).length === 2,
   '删自动不影响手动', A.manual.length);

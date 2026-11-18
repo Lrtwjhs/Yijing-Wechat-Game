@@ -424,7 +424,7 @@ Archive.prototype._askDelete = function (it) {
     onOk: function () {
       if (isSave) {
         if (self.sub === 'manual') Saves.removeManual(self.uid, it.id);
-        else Saves.clearAuto(self.uid, it.game, it.side);
+        else Saves.clearAuto(self.uid, it.game, it.lv, it.side);
       } else if (inPinned) {
         Replay.unpin(self.uid, it.id);
       } else {

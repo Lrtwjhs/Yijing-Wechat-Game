@@ -114,11 +114,11 @@ Play.prototype.resetOffers = function () {
   this.pendingAsk = null;
 };
 
-/* 自动存档：每棋种 × 执子一格，共十格；档位不占位，换档也不挤别人 */
+/* 自动存档：每棋种 × 每档境界 × 执子一格，共五十格；换档、换执子都不挤别人 */
 Play.prototype.saveKey = function () {
   let uid = 'guest';
   try { uid = Store.active() || 'guest'; } catch (e) { uid = 'guest'; }
-  return Saves.autoKey(uid, this.gameId, this.side);
+  return Saves.autoKey(uid, this.gameId, this.levelN, this.side);
 };
 
 /* ---------- 引擎上下文：把 App 版 ctx 的那套契约在本屏实现 ---------- */
