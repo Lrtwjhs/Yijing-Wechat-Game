@@ -835,22 +835,43 @@
        高于活四 1e6、低于连五 1e7），让搜索在还有别的着法时不踩这条线。 */
     var unsafe = null;
     if (CFG.guard) {
+      /* 送杀核验分片：按「累计计算时间」计预算，不按墙钟 ——
+         让出主线程不会减少核验候选数，结果与同步版逐位一致；
+         每片约 16ms，真机上不再出现 170ms+ 的冻结。 */
       initZob();              /* doMove/undoMove 会动 Zobrist 表，须先建表 */
       unsafe = {};
-      var gd = CFG.guard, gdl = Date.now() + gd.ms;
-      for (i = 0; i < pre.length && i < gd.top && Date.now() < gdl; i++) {
-        var gc = pre[i];
-        if (gc.atk >= FIVE) break;            /* 自己就成五，不必核验 */
-        doMove(b, gc, AI_C);
-        var lose = null;
-        try {
-          lose = vcfSearch(b, ME_C, gd.d, Math.min(gdl, Date.now() + gd.ms2),
-            { n: 0, cap: gd.cap, width: gd.w });
-        } catch (e3) { lose = null; }
-        undoMove(b, gc, AI_C);
-        if (lose) unsafe[idx(gc.x, gc.y)] = 1;
+      var gd = CFG.guard;
+      var gpick = [];
+      for (i = 0; i < pre.length && i < gd.top; i++) {
+        if (pre[i].atk >= FIVE) break;            /* 自己就成五，不必核验 */
+        gpick.push(pre[i]);
       }
+      var gi = 0, gspent = 0;
+      var guardStep = function () {
+        if (dead()) return;
+        var sw = Date.now();
+        while (gi < gpick.length && gspent < gd.ms) {
+          var gc = gpick[gi++];
+          var t0 = Date.now();
+          doMove(b, gc, AI_C);
+          var lose = null;
+          try {
+            lose = vcfSearch(b, ME_C, gd.d, t0 + gd.ms2,
+              { n: 0, cap: gd.cap, width: gd.w });
+          } catch (e3) { lose = null; }
+          undoMove(b, gc, AI_C);
+          if (lose) unsafe[idx(gc.x, gc.y)] = 1;
+          gspent += Date.now() - t0;
+          if (Date.now() - sw >= 16) { yieldFrame(guardStep); return; }
+        }
+        beginSearch();
+      };
+      guardStep();
+    } else {
+      beginSearch();
     }
+
+    function beginSearch() {
     initZob();
     /* 层内分片：旧写法同步算完一整层（单片冻结 500~650ms），
        现改为每片算到 SLICE_MS 就主动让出主线程，一层跨多片算完，深度不变。 */
@@ -936,6 +957,7 @@
       }
     }
     step();
+    }
   }
 
   /* ================= UI ================= */
