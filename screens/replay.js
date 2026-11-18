@@ -296,43 +296,55 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   for (let i = 0; i < 3; i++) {
     const x = padX + i * (bw2 + 10);
     const isMain = i === 1;
-    UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, isMain ? T.jade : T.card);
+    /* 到头的一侧压淡，提示不能再走；仍可点，点了给信息条 */
+    const edge = (i === 0 && this.step <= 0)
+      || (i === 2 && this.step >= (this.rec.steps.length - 1));
+    ctx.save();
+    if (edge) ctx.globalAlpha *= 0.42;
+    /* 两侧做幽灵钮：不填底、细线、次级字色，避免抢中央的播放键 */
+    if (isMain) UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.jade);
     UI.strokeRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, isMain ? T.jade : T.line, 1);
 
-    const ink = isMain ? T.jadeInk : T.ink;
-    ctx.font = T.serif(13, 400);
+    const ink = isMain ? T.jadeInk : T.ink2;
+    ctx.font = T.serif(isMain ? 13 : 12.5, 400);
     const tw = ctx.measureText(labels[i]).width;
-    const iconW = isMain ? 10 : 7;
-    const gap = 7;
-    const ix = x + bw2 * 0.5 - (tw + iconW + gap) * 0.5;
+    const iconW = isMain ? 10 : 6;
+    const gap = isMain ? 7 : 6;
+    const total = tw + iconW + gap;
+    const sx = x + bw2 * 0.5 - total * 0.5;
     const my = cy + ctrlH * 0.5;
+    /* 上一手的箭头在字左，下一手的箭头在字右 */
+    const iconX = i === 2 ? sx + tw + gap : sx;
+    const textX = i === 2 ? sx : sx + iconW + gap;
 
     ctx.save();
     ctx.strokeStyle = ink;
     ctx.fillStyle = ink;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     if (isMain) {
       if (this.playing) {
-        ctx.fillRect(ix, my - 6, 3, 12);
-        ctx.fillRect(ix + 5, my - 6, 3, 12);
+        ctx.fillRect(iconX, my - 5.5, 3, 11);
+        ctx.fillRect(iconX + 5.5, my - 5.5, 3, 11);
       } else {
         ctx.beginPath();
-        ctx.moveTo(ix, my - 6.5);
-        ctx.lineTo(ix + 9, my);
-        ctx.lineTo(ix, my + 6.5);
+        ctx.moveTo(iconX, my - 6);
+        ctx.lineTo(iconX + 9, my);
+        ctx.lineTo(iconX, my + 6);
         ctx.closePath();
         ctx.fill();
       }
     } else {
       ctx.beginPath();
       if (i === 0) {
-        ctx.moveTo(ix + 6, my - 5);
-        ctx.lineTo(ix, my);
-        ctx.lineTo(ix + 6, my + 5);
+        ctx.moveTo(iconX + 5, my - 4);
+        ctx.lineTo(iconX, my);
+        ctx.lineTo(iconX + 5, my + 4);
       } else {
-        ctx.moveTo(ix, my - 5);
-        ctx.lineTo(ix + 6, my);
-        ctx.lineTo(ix, my + 5);
+        ctx.moveTo(iconX + 1, my - 4);
+        ctx.lineTo(iconX + 6, my);
+        ctx.lineTo(iconX + 1, my + 4);
       }
       ctx.stroke();
     }
@@ -341,8 +353,9 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
     ctx.fillStyle = ink;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(labels[i], ix + iconW + gap, my + 0.5);
+    ctx.fillText(labels[i], textX, my + 0.5);
     ctx.textBaseline = 'alphabetic';
+    ctx.restore();
     this.hits.push({ type: 'ctrl', id: i, x: x, y: cy, w: bw2, h: ctrlH, pk: 'r' + i });
   }
 };
