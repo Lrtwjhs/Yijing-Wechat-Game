@@ -69,43 +69,53 @@ function drawSpacedText(ctx, text, x, y, gap, align) {
   if (!gap) {
     const s = String(text);
     const prevA = ctx.textAlign;
-    if (s.indexOf(':') < 0) {
+    if (s.indexOf(':') < 0 && s.indexOf('-') < 0) {
       ctx.textAlign = align === 'center' ? 'center' : (align === 'right' ? 'right' : 'left');
       ctx.fillText(s, x, y);
       ctx.textAlign = prevA;
       return total;
     }
-    const segs = [];
-    let rest = s;
-    while (rest.length) {
-      const k = rest.indexOf(':');
-      if (k < 0) { segs.push(rest); break; }
-      if (k > 0) segs.push(rest.slice(0, k));
-      segs.push(':');
-      rest = rest.slice(k + 1);
+    /* 小字号下 ASCII 标点的左右边距近乎为零，夹在两位数字之间会贴上去。
+       冒号与连字符各自占一格，左宽右窄地给光：拉丁字体的标点天然靠左，
+       两侧等距反而看着右空。数字仍按整串画，保留字偶距 */
+    const TOK = {
+      ':': { l: 0.9, r: 0.3, cell: 0.34 },
+      '-': { l: 0.3, r: 0.3, cell: 0 }
+    };
+    const items = [];
+    let run = '';
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (TOK[ch]) {
+        if (run) { items.push({ t: 'run', s: run }); run = ''; }
+        items.push({ t: 'sep', s: ch });
+      } else run += ch;
     }
-    /* 冒号单独占一格：真机上小字号冒号的右边界几乎为零，后一位数字会贴上去。
-       这里给它至少 0.34em 的槽位、两侧各留 0.5px，槽内居中 */
-    const colonCell = Math.max(ctx.measureText(':').width, size * 0.34);
-    const colonGap = 0.5;
-    const colonAdv = colonCell + colonGap * 2;
+    if (run) items.push({ t: 'run', s: run });
+
+    const advOf = function (it) {
+      if (it.t === 'run') return ctx.measureText(it.s).width;
+      const k = TOK[it.s];
+      const gw = ctx.measureText(it.s).width;
+      return Math.max(gw, size * k.cell) + k.l + k.r;
+    };
     let w = 0;
-    for (let i = 0; i < segs.length; i++) {
-      if (segs[i] === ':') w += colonAdv;
-      else w += ctx.measureText(segs[i]).width;
-    }
+    for (let i = 0; i < items.length; i++) w += advOf(items[i]);
     let cx = x;
     if (align === 'center') cx = x - w * 0.5;
     else if (align === 'right') cx = x - w;
     ctx.textAlign = 'left';
-    for (let i = 0; i < segs.length; i++) {
-      if (segs[i] === ':') {
-        const cw2 = ctx.measureText(':').width;
-        ctx.fillText(':', cx + colonGap + (colonCell - cw2) * 0.5, y);
-        cx += colonAdv;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.t === 'run') {
+        ctx.fillText(it.s, cx, y);
+        cx += ctx.measureText(it.s).width;
       } else {
-        ctx.fillText(segs[i], cx, y);
-        cx += ctx.measureText(segs[i]).width;
+        const k = TOK[it.s];
+        const gw = ctx.measureText(it.s).width;
+        const cell = Math.max(gw, size * k.cell);
+        ctx.fillText(it.s, cx + k.l + (cell - gw) * 0.5, y);
+        cx += cell + k.l + k.r;
       }
     }
     ctx.textAlign = prevA;
