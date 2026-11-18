@@ -65,6 +65,7 @@ function Play(app, gameId, opts) {
   this.lastSaveMoves = -1;     /* 上次落盘的手数：悔棋靠它认出来 */
   this.freshGame = true;       /* 新局刚开，首存档不算悔棋 */
   this.steps = [];             /* 复盘棋谱：逐手快照（紧凑格式，见 core/replay.js） */
+  this.stepBase = 0;           /* steps[0] 对应的手数：旧档续弈从半途起记，故需基线 */
   this.replayId = '';          /* 本局棋谱入库后的 id：结算卡的「棋谱存档」认它 */
   this.overPinned = false;     /* 本局棋谱是否已存入手动 */
   this.overClosed = false;     /* 点过「查看战局」：收起结算卡，棋面冻结 */
@@ -216,16 +217,18 @@ Play.prototype.makeCtx = function () {
     tap: function (kind) {
       if (kind === 'place' || kind === 'win' || kind === 'lose') Sound.play(kind);
       if (kind === 'place') self.waitStop();   /* 玩家一落子就不再陪话 */
-      self.saveNow();
+      /* 先抓快照再落盘：存档里的 steps 要含刚落的这一手 */
       if (kind === 'place') self.replaySnap();
+      self.saveNow();
     },
     save: function () {
-      self.saveNow();
       /* 悔棋调侃（同 App 版 shell.js 的 save 回调）：手数比上次落盘少，说明这一下
          是悔棋回退 —— 各棋 doUndo 回退后都调 ctx.save。新局刚开时手数为 0，
          freshGame 为真，不调侃。taunt 自带 20 秒防连发，悔棋连点不会刷屏。 */
       let mv = 0;
       try { mv = (self.engine && self.engine.moves) ? (self.engine.moves() | 0) : 0; } catch (e) { mv = 0; }
+      self.trimSteps(mv);      /* 悔棋回退：过程也要跟着退回，别留多出来的那几手 */
+      self.saveNow();
       if (!self.freshGame && self.lastSaveMoves >= 0 && mv < self.lastSaveMoves) {
         const q = Persona.taunt('undo');
         if (q) self.speak(q);
@@ -377,12 +380,26 @@ Play.prototype.shareCard = function (verdict) {
    每落一手抓一张快照；新局、续弈各重开一册。终局连同流水一起入库。 */
 Play.prototype.replayReset = function () {
   this.steps = [];
+  /* 基线：新局为 0；旧档无过程续弈时是从当前手数起记 */
+  let mv = 0;
+  try { mv = (this.engine && this.engine.moves) ? (this.engine.moves() | 0) : 0; } catch (e) { mv = 0; }
+  this.stepBase = mv;
   this.replaySnap();
 };
 Play.prototype.replaySnap = function () {
   if (!this.engine || !this.engine.snapshot) return;
   if (this.steps.length >= 500) return;      /* 长局兜底，防单局把存储写爆 */
   try { this.steps.push(Replay.pack(this.engine.snapshot())); } catch (e) {}
+};
+/* 手数回退（悔棋）后把过程裁到对应长度；比应有长度还短就补一张当前局面 */
+Play.prototype.trimSteps = function (mv) {
+  if (typeof mv !== 'number') {
+    try { mv = (this.engine && this.engine.moves) ? (this.engine.moves() | 0) : 0; } catch (e) { mv = 0; }
+  }
+  const want = mv - (this.stepBase | 0) + 1;
+  if (want < 1) { this.replayReset(); return; }
+  if (this.steps.length > want) this.steps.length = want;
+  else if (this.steps.length < want) this.replaySnap();
 };
 /* 一局的棋谱记录：重试时沿用同一份（push 会把 id 回写到 rec 上，重复推是覆盖不是新增） */
 Play.prototype._replayRec = function () {
@@ -397,6 +414,7 @@ Play.prototype._replayRec = function () {
     why: (this.over && this.over.why) || '终局',
     n: n,
     dur: this.startedAt ? Math.max(0, Math.round((Date.now() - this.startedAt) / 1000)) : 0,
+    sbase: this.stepBase | 0,
     steps: this.steps.slice()
   };
 };
@@ -444,21 +462,26 @@ Play.prototype.hasSave = function () {
 };
 
 /* ---------- 存档 ---------- */
-/* 真正写盘：失败时记下是不是微信写盘异常（异常我们解决不了，只提示后照常走） */
+/* 真正写盘：失败时记下是不是微信写盘异常（异常我们解决不了，只提示后照常走）。
+   正文与自动索引一起写；steps 是从第 0 手到此刻的过程，续弈接回整局。 */
 Play.prototype._writeSave = function () {
   if (!this.engine || !this.engine.snapshot) return false;
   try {
-    wx.setStorageSync(this.saveKey(), {
+    let uid = '';
+    try { uid = Store.active() || ''; } catch (e) { uid = ''; }
+    const ok = Saves.writeAuto(uid, this.gameId, this.levelN, this.side, {
       e: this.engine.snapshot(),
       lv: this.levelN,
       mv: this.engine.moves ? this.engine.moves() : 0,   /* 手数：空局不弹续弈 */
       o: { p: this.offerLeft, a: this.aiOfferLeft },   /* 双方礼数余量随局存档 */
       m: { m: this.mood.m, s: this.mood.s, still: this.mood.still, play: this.mood.play },
       t: this.startedAt,       /* 起手时刻：续弈后流水时长接着算（同 App 版存档的 t） */
-      ts: Date.now()           /* 落档时刻，与 t 语义不同，别混 */
+      ts: Date.now(),          /* 落档时刻，与 t 语义不同，别混 */
+      sbase: this.stepBase | 0,
+      steps: this.steps.slice()
     });
-    this._saveIO = false;
-    return true;
+    this._saveIO = !ok;
+    return ok;
   } catch (e) {
     this._saveIO = true;
     return false;
@@ -488,7 +511,9 @@ Play.prototype.saveNow = function (after) {
 };
 
 Play.prototype.clearSave = function () {
-  try { wx.removeStorageSync(this.saveKey()); } catch (e) {}
+  let uid = '';
+  try { uid = Store.active() || ''; } catch (e) { uid = ''; }
+  Saves.clearAuto(uid, this.gameId, this.levelN, this.side);
 };
 
 Play.prototype.resume = function () {
@@ -518,12 +543,27 @@ Play.prototype.resume = function () {
       if (isFinite(t0) && t0 > 0 && t0 <= Date.now()) this.startedAt = t0;
     }
     if (ok) {
+      /* 过程接回：存档自带这一局从第 0 手到落档点的 steps，续弈后接着记；
+         旧档没有 steps，就从续上的这一手起记。 */
+      let mv = 0;
+      try { mv = this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { mv = 0; }
+      if (st.steps && st.steps.length) {
+        this.steps = st.steps.slice();
+        this.stepBase = st.sbase | 0;
+        /* 首帧与手数对不上（旧版落盘时序）就裁到对应长度，裁不了才退回重记 */
+        if (this.steps.length !== mv - this.stepBase + 1) {
+          const want = mv - this.stepBase + 1;
+          if (want >= 1 && this.steps.length > want) this.steps.length = want;
+          else this.replayReset();
+        }
+      } else {
+        this.replayReset();
+      }
       this.saveNow();     /* 续上后立刻落一次盘，宁可多写一次也不丢档 */
       /* 手数基线对齐到续上的这一手，免得「续弈后第一次悔棋」认不出来 */
-      try { this.lastSaveMoves = this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { this.lastSaveMoves = 0; }
+      this.lastSaveMoves = mv;
       this.freshGame = false;
       this.shareCard('');      /* 续弈后棋面不是空盘，重出一张 */
-      this.replayReset();      /* 棋谱从续上的这一手起记 */
     }
     return ok;
   } catch (e) {
@@ -1972,7 +2012,9 @@ Play.prototype.saveManual = function () {
     o: { p: this.offerLeft, a: this.aiOfferLeft },
     m: { m: this.mood.m, s: this.mood.s, still: this.mood.still, play: this.mood.play },
     t: this.startedAt,
-    ts: Date.now()
+    ts: Date.now(),
+    sbase: this.stepBase | 0,
+    steps: this.steps.slice()
   };
   const r = Saves.addManual(uid, snap, { game: this.gameId, side: this.side, lv: this.levelN });
   if (r.ok) {
@@ -2482,7 +2524,10 @@ Play.prototype._retryFull = function () {
 /* 选一局：当前局先写进自动档（每手已写，这里再保一次），再载入所选 */
 Play.prototype._loadSave = function (it) {
   if (!it) return;
-  const snap = it.snap || it;
+  /* 列表只给摘要，正文到这里才按坐标读一次 */
+  let uid = '';
+  try { uid = Store.active() || ''; } catch (e) { uid = ''; }
+  const snap = it.snap || (uid ? Saves.readAuto(uid, it.game, it.lv, it.side) : null) || it;
   const self = this;
   const go = function () {
     self.reader = null;

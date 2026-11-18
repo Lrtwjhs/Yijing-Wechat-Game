@@ -379,7 +379,9 @@ Archive.prototype._turn = function (d) {
 Archive.prototype._act = function (h) {
   const it = h.item;
   if (h.act === '续弈') {
-    this.app.openPlay(it.game, it.lv, it.side, { resume: true, snap: it.snap });
+    /* 自动档列表只读索引，正文在这里按坐标补读一次 */
+    const snap = it.snap || Saves.readAuto(this.uid, it.game, it.lv, it.side);
+    this.app.openPlay(it.game, it.lv, it.side, { resume: true, snap: snap });
     return;
   }
   if (h.act === '复盘') {

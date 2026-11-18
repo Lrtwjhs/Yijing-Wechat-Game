@@ -42,6 +42,9 @@ function ok(cond, name, extra) {
   a.startedAt = Date.now() - 300 * 1000;   /* 假装已经下了五分钟：验续弈接不接得住起手时刻 */
   a.saveNow();
   ok(mv1 > 0, '先落一手', '手数 ' + mv1);
+  const savedRec = store[a.saveKey()];
+  ok(!!savedRec && Array.isArray(savedRec.steps) && savedRec.steps.length === mv1 + 1,
+    '自动存档带上逐手过程', savedRec && savedRec.steps && savedRec.steps.length);
   const savedAt = store[a.saveKey()] && store[a.saveKey()].t;
   ok(Math.abs(savedAt - a.startedAt) < 5, '落档带上起手时刻（t 字段）', String(savedAt));
 
@@ -58,6 +61,8 @@ function ok(cond, name, extra) {
   box.onOk();
   render(c);
   ok(c.engine.moves() === mv1, '续弈接回手数', c.engine.moves() + ' / ' + mv1);
+  ok(c.steps.length === mv1 + 1 && c.stepBase === 0, '续弈接回整局过程，不是从半途重记',
+    c.steps.length + ' 步 / 基线 ' + c.stepBase);
   ok(c.offerLeft.draw === 2, '玩家礼数余量接回', String(c.offerLeft.draw));
   ok(c.aiOfferLeft.resign === 1, '对手礼数余量接回', String(c.aiOfferLeft.resign));
   ok(Math.abs(c.mood.m - 0.4) < 1e-6 && c.mood.play === 1, '对手心绪接回',
@@ -65,6 +70,17 @@ function ok(cond, name, extra) {
   ok(!c.askBox, '续上后不留浮层');
   ok(Math.abs(c.startedAt - a.startedAt) < 2000, '起手时刻接回（流水时长按整局算）',
     Math.round((c.startedAt - a.startedAt) / 1000) + 's 偏差');
+
+  /* ---- 旧档没有 steps：仍可续弈，过程从续点起记 ---- */
+  delete store[c.saveKey()].steps;
+  const g = new Play(app, 'gomoku', { side: 'black', levelN: 3 });
+  const box3 = g.askBox;
+  g.askBox = null;
+  box3.onOk();
+  render(g);
+  ok(g.engine.moves() === mv1, '旧档续弈仍接回手数', g.engine.moves());
+  ok(g.steps.length === 1 && g.stepBase === mv1, '旧档从续点起记过程',
+    g.steps.length + ' / 基线 ' + g.stepBase);
 
   /* ---- 选「新局」 ---- */
   const d = new Play(app, 'gomoku', { side: 'black', levelN: 3 });

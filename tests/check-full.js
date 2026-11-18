@@ -92,8 +92,8 @@ const uid = ua.user.id;
 const step = Replay.pack({ n: 1, bd: [0, 1], turn: 1 });
 const IO = '存储写入失败 · 异常暂时不可写 · 请稍后重试';
 
-wx.setStorageSync(Saves.autoKey(uid, 'gomoku', 2, 'black'), { e: { bd: '0' }, lv: 2, mv: 5, ts: 11 });
-wx.setStorageSync(Saves.autoKey(uid, 'gomoku', 3, 'black'), { e: { bd: '0' }, lv: 3, mv: 7, ts: 12 });
+Saves.writeAuto(uid, 'gomoku', 2, 'black', { e: { bd: '0' }, lv: 2, mv: 5, ts: 11 });
+Saves.writeAuto(uid, 'gomoku', 3, 'black', { e: { bd: '0' }, lv: 3, mv: 7, ts: 12 });
 
 const p = new Play(app, 'gomoku', { side: 'black', levelN: 1 });
 ok(!!p.engine, '五子棋对局起得来');
@@ -135,7 +135,7 @@ ok(p.full === null && Saves.listManual(uid).length === manBefore, '删一册、�
   Saves.listManual(uid).length);
 
 /* ---- 一·补、离开时写盘异常：留页，删一格重试成功才离开 ---- */
-wx.setStorageSync(Saves.autoKey(uid, 'gomoku', 4, 'black'), { e: { bd: '0' }, lv: 4, mv: 9, ts: 31 });
+Saves.writeAuto(uid, 'gomoku', 4, 'black', { e: { bd: '0' }, lv: 4, mv: 9, ts: 31 });
 failPred = isAuto;
 app.backs = 0;
 p.askLeave(false);
@@ -152,7 +152,7 @@ ok(app.backs === 1 && p.full === null && app.lastToast === '存储成功', '删�
   'backs ' + app.backs);
 
 /* 放弃存储：关窗并继续离开 */
-wx.setStorageSync(Saves.autoKey(uid, 'gomoku', 5, 'black'), { e: { bd: '0' }, lv: 5, mv: 11, ts: 41 });
+Saves.writeAuto(uid, 'gomoku', 5, 'black', { e: { bd: '0' }, lv: 5, mv: 11, ts: 41 });
 failPred = isAuto;
 app.backs = 0;
 p.askLeave(false);
@@ -194,6 +194,11 @@ okConfirm(p);
 ok(p.full === null, '删一册后重试成功即收窗');
 ok(Saves.listManual(uid).length === 100, '删一册、重存一册，净数不变', Saves.listManual(uid).length);
 ok(app.lastToast === '存储成功', '手动收窗提示存储成功', app.lastToast);
+const mIdx0 = (store['yj_man_idx_' + uid] || [])[0];
+const mRec0 = mIdx0 && store['yj_man_' + uid + '_' + mIdx0.id];
+ok(!!mIdx0 && mIdx0.hasSteps === true, '手动索引记下「有过程」');
+ok(!!mRec0 && Array.isArray(mRec0.snap.steps) && mRec0.snap.steps.length === (mRec0.snap.mv | 0) + 1,
+  '手动存档正文带逐手过程', mRec0 && mRec0.snap.steps && mRec0.snap.steps.length);
 
 /* 放弃存储：关窗、不落档，并提示本局不存储 */
 p.saveManual();    /* 又满 100，重新开窗 */
@@ -305,7 +310,7 @@ setTimeout(function () {
   ok(u4.ok === false && u4.msg.indexOf('3') >= 0, '第 4 位账号被拒', u4.msg);
 
   /* 删号补清：自动档是每格一 key，手动档一 key，都要随账号消失 */
-  wx.setStorageSync(Saves.autoKey(uid2, 'go', 3, 'black'), { e: { bd: '0' }, lv: 3, mv: 5, ts: 71 });
+  Saves.writeAuto(uid2, 'go', 3, 'black', { e: { bd: '0' }, lv: 3, mv: 5, ts: 71 });
   Saves.addManual(uid2, { e: { bd: '0' }, mv: 2, lv: 3 }, { game: 'go', side: 'black', lv: 3 });
   Store.remove(uid2);
   const left = Object.keys(store).filter(function (k) { return k.indexOf(uid2) >= 0; });

@@ -55,7 +55,7 @@ const uid = ua.user.id;
 Store.setActive(uid);
 
 const snap = { e: { bd: '0000' }, lv: 2, mv: 7, ts: Date.now() - 60000 };
-wx.setStorageSync(Saves.autoKey(uid, 'gomoku', 2, 'black'), snap);
+Saves.writeAuto(uid, 'gomoku', 2, 'black', snap);
 
 const step = Replay.pack({ n: 1, bd: [0, 1], turn: 1 });
 const ids = [];

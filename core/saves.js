@@ -9,6 +9,8 @@ const MOD = require('./games.js');
 const Budget = require('./budget.js');
 
 const AUTO_PREFIX = 'yj_auto_v3_';
+const AUTO_INDEX = 'yj_auto_idx_';       /* 自动档索引：一格一条摘要，列表只读它 */
+const AUTO_INDEX_MIG = 'yj_auto_idx_mig'; /* 旧档补索引标记：只扫一遍五十格 */
 const V2_PREFIX = 'yj_auto_v2_';
 const MANUAL_KEY = 'yj_man_v2_';      /* 旧结构：一人一 key 存全部，仅作迁移来源 */
 const MAN_INDEX = 'yj_man_idx_';      /* 手动档索引：id/game/side/lv/mv/ts/bytes/hasSteps */
@@ -24,6 +26,8 @@ function keyOf(uid) { return uid || 'guest'; }
 function autoKey(uid, game, lv, side) {
   return AUTO_PREFIX + keyOf(uid) + '|' + game + '|' + (lv | 0) + '|' + side;
 }
+
+function autoIdxKey(uid) { return AUTO_INDEX + keyOf(uid); }
 
 function read(key) {
   try {
@@ -82,10 +86,26 @@ function migrate(uid) {
   write(flag, 1);
 }
 
-function listAuto(uid) {
-  if (!uid) return [];
-  migrate(uid);
-  const out = [];
+/* 索引摘要：一格一条，列表与续弈入口都只认它 */
+function autoMeta(game, lv, side, st) {
+  return {
+    game: game, side: side, lv: st.lv || lv,
+    mv: st.mv | 0, ts: st.ts || st.t || 0,
+    hasSteps: !!(st.steps && st.steps.length)
+  };
+}
+
+function sideNameOf(game, side) {
+  const sides = MOD.sides(game) || [];
+  for (let i = 0; i < sides.length; i++) {
+    if (sides[i].id === side) return sides[i].name;
+  }
+  return side;
+}
+
+/* 扫一遍五十格重建索引：首次升级 / 索引丢失时补一次 */
+function buildAutoIdx(uid) {
+  const idx = [];
   for (let i = 0; i < MOD.META.length; i++) {
     const gid = MOD.META[i].id;
     const sides = MOD.sides(gid);
@@ -93,12 +113,69 @@ function listAuto(uid) {
       for (let s = 0; s < sides.length; s++) {
         const st = read(autoKey(uid, gid, lv, sides[s].id));
         if (!st || !st.e || !(st.mv | 0)) continue;
-        out.push({
-          game: gid, side: sides[s].id, sideName: sides[s].name,
-          lv: st.lv || lv, mv: st.mv | 0, ts: st.ts || st.t || 0, snap: st
-        });
+        idx.push(autoMeta(gid, lv, sides[s].id, st));
       }
     }
+  }
+  return idx;
+}
+
+function ensureAutoIdx(uid) {
+  if (!uid) return [];
+  migrate(uid);
+  const flag = AUTO_INDEX_MIG + '|' + uid;
+  let idx = read(autoIdxKey(uid));
+  if (!flagOn(flag) || !Array.isArray(idx)) {
+    idx = buildAutoIdx(uid);
+    write(autoIdxKey(uid), idx);
+    write(flag, 1);
+  }
+  return idx;
+}
+
+/* 写一格：先正文后索引；索引没写成就把正文撤回，免得列表与实体对不上 */
+function writeAuto(uid, game, lv, side, st) {
+  const key = autoKey(uid, game, lv, side);
+  if (!write(key, st)) return false;
+  if (!uid) return true;                 /* 访客不建索引 */
+  const idx = ensureAutoIdx(uid);
+  const meta = autoMeta(game, lv, side, st);
+  const out = [];
+  let hit = false;
+  for (let i = 0; i < idx.length; i++) {
+    const it = idx[i];
+    if (it && it.game === game && (it.lv | 0) === (lv | 0) && it.side === side) {
+      out.push(meta);
+      hit = true;
+    } else {
+      out.push(it);
+    }
+  }
+  if (!hit) out.unshift(meta);
+  if (!write(autoIdxKey(uid), out)) {
+    drop(key);
+    return false;
+  }
+  return true;
+}
+
+/* 取一格正文：列表不夹带快照，续弈时按坐标再读一次 */
+function readAuto(uid, game, lv, side) {
+  return read(autoKey(uid, game, lv, side));
+}
+
+function listAuto(uid) {
+  if (!uid) return [];
+  const idx = ensureAutoIdx(uid);
+  const out = [];
+  for (let i = 0; i < idx.length; i++) {
+    const it = idx[i];
+    if (!it || !it.game || !it.side) continue;
+    out.push({
+      game: it.game, side: it.side, sideName: sideNameOf(it.game, it.side),
+      lv: it.lv | 0, mv: it.mv | 0, ts: it.ts || 0,
+      hasSteps: !!it.hasSteps
+    });
   }
   out.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
   return out;
@@ -106,6 +183,12 @@ function listAuto(uid) {
 
 function clearAuto(uid, game, lv, side) {
   drop(autoKey(uid, game, lv, side));
+  if (!uid) return;
+  const idx = ensureAutoIdx(uid);
+  const out = idx.filter(function (it) {
+    return !(it && it.game === game && (it.lv | 0) === (lv | 0) && it.side === side);
+  });
+  if (out.length !== idx.length) write(autoIdxKey(uid), out);
 }
 
 /* ---------- 手动档：索引 + 每册一 key ---------- */
@@ -210,7 +293,8 @@ function dropAll(uid) {
   drop(MANUAL_KEY + uid);
   drop(MAN_INDEX + keyOf(uid));
   drop(MAN_MIGRATED + '|' + uid);
-  drop('yj_auto_idx_' + uid);
+  drop(autoIdxKey(uid));
+  drop(AUTO_INDEX_MIG + '|' + uid);
   drop(MIGRATED_KEY + '|' + uid);
 }
 
@@ -226,6 +310,8 @@ function keyNames() {
 module.exports = {
   MAX_MANUAL: MAX_MANUAL,
   autoKey: autoKey,
+  writeAuto: writeAuto,
+  readAuto: readAuto,
   listAuto: listAuto,
   clearAuto: clearAuto,
   listManual: listManual,
