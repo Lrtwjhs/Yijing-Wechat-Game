@@ -301,11 +301,12 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
       || (i === 2 && this.step >= (this.rec.steps.length - 1));
     ctx.save();
     if (edge) ctx.globalAlpha *= 0.42;
-    /* 两侧做幽灵钮：不填底、细线、次级字色，避免抢中央的播放键 */
+    /* 两侧做幽灵钮：不填底、细线即可；文字用正文墨色、箭头用竹青，
+       否则常态看着像禁用 —— 只有到边界那一侧才压淡 */
     if (isMain) UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.jade);
     UI.strokeRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, isMain ? T.jade : T.line, 1);
 
-    const ink = isMain ? T.jadeInk : T.ink2;
+    const ink = isMain ? T.jadeInk : T.ink;
     ctx.font = T.serif(isMain ? 13 : 12.5, 400);
     const tw = ctx.measureText(labels[i]).width;
     const iconW = isMain ? 10 : 6;
