@@ -239,6 +239,15 @@ function create(o) {
     if (ctx.thinking) ctx.thinking(true);
     say('AI 思考中…');
     const gen = moves;
+    const t0 = Date.now();
+    /* 最小间隔只兜底「想得太快」：算完时不足 tempo 才补，已经想够久就立刻落子。
+       入微/求索思考近乎瞬时，补满 0.5s 免得像机器；登临以上动辄数秒，不再叠加等待。 */
+    const minWait = Rank.tempo(level);
+    function deliver(m) {
+      const left = minWait - (Date.now() - t0);
+      if (left > 20) setTimeout(function () { applyAi(m, gen); }, left);
+      else applyAi(m, gen);
+    }
     setTimeout(function () {
       if (ended || moves !== gen) {
         thinking = false;
@@ -250,14 +259,14 @@ function create(o) {
       if (level <= 2) {
         let m = null;
         try { m = E.aiMove(level, board, false, path); } catch (err) { m = null; }
-        applyAi(m, gen);
+        deliver(m);
         return;
       }
       /* 登临起：core 里做分层搜索，每 16ms 让出一拍，思考点动画不冻住 */
       E.aiDeep(level, board.slice(), path, function (mv) {
-        applyAi(mv, gen);
+        deliver(mv);
       }, function () { return !ended && moves === gen; });
-    }, Math.max(60, Rank.tempo(level)));
+    }, 16);
   }
 
   /* 手顺：由 history 各手的 last 复现，供开局库查书 */
