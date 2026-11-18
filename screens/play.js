@@ -63,6 +63,10 @@ function Play(app, gameId, opts) {
   this.lastSaveMoves = -1;     /* 上次落盘的手数：悔棋靠它认出来 */
   this.freshGame = true;       /* 新局刚开，首存档不算悔棋 */
   this.steps = [];             /* 复盘棋谱：逐手快照（紧凑格式，见 core/replay.js） */
+  this.replayId = '';          /* 本局棋谱入库后的 id：结算卡的「棋谱存档」认它 */
+  this.overPinned = false;     /* 本局棋谱是否已存入手动 */
+  this.overClosed = false;     /* 点过「查看战局」：收起结算卡，棋面冻结 */
+  this.resumeDirect = !!(opts && opts.resume);   /* 从棋局页「继续」进：不再问续弈 */
   this.engine = null;
 
   if (!this.mod) return;
@@ -234,6 +238,8 @@ Play.prototype.makeCtx = function () {
       self.lastSaveMoves = -1;
       self.clearSave();
       self.saveNow();
+      self.replayId = '';
+      self.overPinned = false;
       self.replayReset();
     },
     /* 礼数入口临时锁定（围棋数棋中）：入口置灰且点不开，同 App 版 offerLocked */
@@ -247,6 +253,12 @@ Play.prototype.makeCtx = function () {
       self.leaveLockMsg = msg || '';
     },
     aiAsk: function (kind) { self.aiAsk(kind); },
+    /* 围棋形势判断：棋种把结论交上来，由壳画专用卡（同 APK 的 ga-card） */
+    analysis: function (data) {
+      self.analysis = data || {};
+      self.analysisBorn = Date.now();
+      self.app.invalidate();
+    },
     confirm: function (title, msg, okText, onOk, cancelText) {
       self.askBox = {
         title: title, msg: msg, okText: okText || '确定',
@@ -281,8 +293,9 @@ Play.prototype.boot = function () {
      这里补抓真正的空盘/开局快照 */
   this.replayReset();
 
-  /* 有上回未终了的存档：先问续弈，答「新局」才真正弃档。 */
-  if (this.pending) {
+  /* 有上回未终了的存档：先问续弈，答「新局」才真正弃档。
+     从棋局页的「继续」进来则不再问，直接接上。 */
+  if (this.pending && !this.resumeDirect) {
     this.askBox = {
       title: '续 弈 前 局',
       msg: '此局尚未终了 · 是否接着上回的手数继续？',
@@ -308,7 +321,7 @@ Play.prototype.boot = function () {
         self.greet(false);
       }
     };
-  } else {
+  } else if (!this.pending) {
     this.saveNow();
   }
 
@@ -320,7 +333,20 @@ Play.prototype.boot = function () {
   this.greet = function (resume) {
     setTimeout(function () { self2.speak(Persona.hello(!!resume)); }, 520);   /* 等首帧铺好再开口 */
   };
-  if (!this.pending) this.greet(false);
+  if (this.pending && this.resumeDirect) {
+    /* 「继续」：直接接上上一手；接不上才退回新局 */
+    if (this.resume()) {
+      this.say = null;
+      this.greet(true);
+    } else {
+      this.app.toast('存档不可用 · 已开新局');
+      this.pending = null;
+      this.saveNow();
+      this.greet(false);
+    }
+  } else if (!this.pending) {
+    this.greet(false);
+  }
   this.startTicker();
   this.shareCard('');
 };
@@ -359,7 +385,7 @@ Play.prototype.replaySave = function () {
   try {
     let n = 0;
     try { n = this.engine && this.engine.moves ? (this.engine.moves() | 0) : 0; } catch (e) { n = 0; }
-    Replay.push({
+    this.replayId = Replay.push({
       ts: Date.now(),
       game: this.gameId,
       side: this.side,
@@ -369,8 +395,11 @@ Play.prototype.replaySave = function () {
       n: n,
       dur: this.startedAt ? Math.max(0, Math.round((Date.now() - this.startedAt) / 1000)) : 0,
       steps: this.steps.slice()
-    }, Store.active());
-  } catch (e) {}
+    }, Store.active()) || '';
+    this.overPinned = false;
+  } catch (e) {
+    this.replayId = '';
+  }
 };
 
 /* 读存档：要带引擎快照、且已经下过手，空局不打扰 */
@@ -523,7 +552,8 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
       id: defs[i] ? defs[i].id : '',
       label: defs[i] ? defs[i].label : '',
       on: defs[i] ? !!defs[i].on : false,
-      pill: defs[i] ? !!defs[i].pill : false
+      pill: defs[i] ? !!defs[i].pill : false,
+      tone: defs[i] ? defs[i].tone : ''
     });
   }
 
@@ -561,6 +591,15 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
 
 /* 底部按钮：优先由棋种提供（围棋要「停一手」与「更多」），否则用五棋通用的四项 */
 Play.prototype.getBtns = function () {
+  /* 看过棋面之后：棋面冻结，控条只留三件正事——复盘、存谱、重开 */
+  if (this.over && this.overClosed) {
+    const canPin = !!Store.active() && !!this.replayId && !this.overPinned;
+    return [
+      { id: 'endReplay', label: '复盘回放', on: !!Store.active() && !!this.replayId, tone: 'gold' },
+      { id: 'endArchive', label: this.overPinned ? '已存档' : '棋谱存档', on: canPin, tone: 'jade' },
+      { id: 'endRestart', label: '重开', on: true }
+    ];
+  }
   if (this.engine && this.engine.actions) return this.engine.actions();
   const e = this.engine;
   /* 与 App 版四棋控条一致：只有悔棋 / 提示 / 重开三键；
@@ -713,7 +752,8 @@ Play.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   this.drawSay(ctx, W, L);
 
   /* ---- 浮层：结算在下、礼数与确认在上（终局后仍可开礼数） ---- */
-  if (this.over && !this.over.hidden) this.drawOver(ctx, W, H);
+  if (this.over && !this.overClosed) this.drawOver(ctx, W, H);
+  if (this.analysis) this.drawAnalysis(ctx, W, H);
   if (this.askBox) {
     if (!this.askBorn) this.askBorn = Date.now();   /* 入场动效起点：关掉即清零，下次重起 */
     if (this.askBox.menu) this.drawSheet(ctx, W, H);
@@ -849,17 +889,40 @@ Play.prototype.drawBtn = function (ctx, r) {
   const amt = on ? UI.press.amt(key) : 0;
   ctx.save();
   if (!on) ctx.globalAlpha = 0.38;
-  UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.card);
-  /* 按下底色收到纸色：`.cbtn:active{background:var(--paper)}`，App 侧是 .12s 过渡 */
-  if (amt > 0) {
-    ctx.save();
-    ctx.globalAlpha *= amt;
-    UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.paper);
-    ctx.restore();
+
+  if (r.tone === 'gold') {
+    /* 复盘回放：淡金底 + 金线，与结算卡上的「查看战局」同色 */
+    UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.card2);
+    if (amt > 0) {
+      ctx.save();
+      ctx.globalAlpha *= amt;
+      UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, 'rgba(0,0,0,.03)');
+      ctx.restore();
+    }
+    UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.goldLine, 1);
+  } else if (r.tone === 'jade') {
+    /* 棋谱存档：竹青实心，已存/访客时走置灰 */
+    UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.jade);
+    if (amt > 0) {
+      ctx.save();
+      ctx.globalAlpha *= amt;
+      UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, 'rgba(255,255,255,.1)');
+      ctx.restore();
+    }
+  } else {
+    UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.card);
+    /* 按下底色收到纸色：`.cbtn:active{background:var(--paper)}` */
+    if (amt > 0) {
+      ctx.save();
+      ctx.globalAlpha *= amt;
+      UI.fillRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.paper);
+      ctx.restore();
+    }
+    UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.line, 1);
   }
-  UI.strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 12, T.line, 1);
+
   ctx.font = T.sans(13.5, 400);
-  ctx.fillStyle = T.ink;
+  ctx.fillStyle = r.tone === 'gold' ? T.gold : (r.tone === 'jade' ? T.jadeInk : T.ink);
   ctx.textAlign = 'center';
   UI.drawSpacedText(ctx, r.label, r.x + r.w * 0.5, r.y + r.h * 0.5 + 5, 2, 'center');
   ctx.textAlign = 'left';
@@ -1176,7 +1239,8 @@ function pickLine(arr) { return arr[(Math.random() * arr.length) | 0]; }
 
 /* 结算浮层：对自 App 版 .rcard / .stamp / .rt / .rs / .rline / .rbtn
    印章 66×66 圆角 15，逆时针 4°；胜取朱砂实印、惜败取墨线、和局取玉线。
-   三键依 App 版 DOM 顺序：返回大厅（纸底）/ 查看战局（淡金）/ 再来一局（朱红）。 */
+   三键依 App 版 DOM 顺序：返回大厅（纸底）/ 查看战局（淡金）/ 再来一局（朱红）。
+   看过棋面之后，复盘回放 / 棋谱存档 / 重开 才在棋面底部出现。 */
 Play.prototype.drawOver = function (ctx, W, H) {
   const o = this.over;
   ctx.fillStyle = T.overlay;
@@ -1321,7 +1385,8 @@ Play.prototype.drawOver = function (ctx, W, H) {
     UI.drawSpacedText(ctx, lineLines[i], W * 0.5, lineTop + 30 + 12.5 * 0.88 + i * 12.5 * 1.85, 1.4, 'center');
   }
 
-  /* 三键：等分，间距 8 */
+  /* 三键一行：返回大厅 / 查看战局 / 再来一局。
+     「查看战局」收起卡片后，棋面底部才出现复盘回放、棋谱存档与重开（见 getBtns）。 */
   const btnY = cy + ch - padBottom - btnH;
   const bw = (cw - padX * 2 - 16) / 3;
   const lx = cx + padX;
@@ -1336,9 +1401,9 @@ Play.prototype.drawOver = function (ctx, W, H) {
   ctx.fillStyle = T.ink;
   UI.drawSpacedText(ctx, '返回大厅', this.overHome.x + bw * 0.5, btnY + 27, 1, 'center');
 
-  UI.fillRoundRect(ctx, this.overReview.x, btnY, bw, btnH, 13, T.card2);
-  /* App 版 `.rbtn.review:active{filter:brightness(.97)}`：叠 3% 黑即等价压暗 */
+  /* 查看战局：淡金，与 App 版 .rbtn.review 同色 */
   const revA = UI.press.amt('rbtn:review');
+  UI.fillRoundRect(ctx, this.overReview.x, btnY, bw, btnH, 13, T.card2);
   if (revA > 0) {
     UI.fillRoundRect(ctx, this.overReview.x, btnY, bw, btnH, 13, 'rgba(0,0,0,' + (0.03 * revA).toFixed(4) + ')');
   }
@@ -1352,6 +1417,146 @@ Play.prototype.drawOver = function (ctx, W, H) {
 
   ctx.textAlign = 'left';
 };
+
+/* 形势判断卡：对自 App 版 .ga-card。标题 → 结论（谁领先 + 大数字 + 标签）
+   → 目差条 → 双方目数 → 提子 → 贴目注释 → 确定。好=朱红、差=玉绿、均势=副墨。 */
+Play.prototype.drawAnalysis = function (ctx, W, H) {
+  const d = this.analysis || {};
+  const cw = Math.min(W - 52, 330);
+  const inner = cw - 44;
+  const hasDiff = d.tone !== 'even';
+
+  /* 先按内容量高，再整卡居中 */
+  let y = 0;
+  y += 24;
+  const titleTop = y; y += 19;
+  y += 12;
+  const subTop = y; y += 11.5;
+  y += 14;
+  const ruleY = y; y += 1;
+  y += 16;
+  const whoTop = y; y += 15;
+  let diffTop = 0;
+  if (hasDiff) { y += 8; diffTop = y; y += 44; }
+  y += 8;
+  const tagTop = y; y += 21;
+  y += 18;
+  const barY = y; y += 9;
+  y += 7;
+  const labelTop = y; y += 12;
+  y += 12;
+  const capTop = y; y += 12.5;
+  y += 12;
+  const noteTop = y; y += 10.5;
+  y += 18;
+  const okTop = y; y += 42;
+  const ch = y + 20;
+
+  const cx = (W - cw) * 0.5;
+  const cy = (H - ch) * 0.5;
+  const toneColor = d.tone === 'even' ? T.ink2 : T.accent;
+
+  ctx.fillStyle = 'rgba(43,41,36,.36)';
+  ctx.fillRect(0, 0, W, H);
+  UI.fillRoundRect(ctx, cx, cy, cw, ch, 22, T.card);
+
+  ctx.font = T.serif(19, 700);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, '形 势 判 断', cx + cw * 0.5, cy + P.baseline(titleTop, 19), 5, 'center');
+
+  ctx.font = T.serif(11.5, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, '第 ' + (d.n | 0) + ' 手 · 你执' + (d.side || '黑'),
+    cx + cw * 0.5, cy + P.baseline(subTop, 11.5), 1.5, 'center');
+
+  ctx.strokeStyle = T.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx + cw * 0.5 - 17, cy + ruleY);
+  ctx.lineTo(cx + cw * 0.5 + 17, cy + ruleY);
+  ctx.stroke();
+
+  ctx.font = T.serif(15, 400);
+  ctx.fillStyle = toneColor;
+  UI.drawSpacedText(ctx, d.who || '', cx + cw * 0.5, cy + P.baseline(whoTop, 15), 3, 'center');
+
+  if (hasDiff) {
+    const diffTxt = String(d.diff == null ? '' : d.diff);
+    ctx.font = T.serif(44, 700);
+    const dw = UI.measureSpaced(ctx, diffTxt, 1);
+    ctx.font = T.serif(15, 400);
+    const uw = UI.measureSpaced(ctx, '目', 0);
+    const dx = cx + cw * 0.5 - (dw + 5 + uw) * 0.5;
+    ctx.font = T.serif(44, 700);
+    ctx.fillStyle = toneColor;
+    UI.drawSpacedText(ctx, diffTxt, dx, cy + P.baseline(diffTop, 44), 1, 'left');
+    ctx.font = T.serif(15, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, '目', dx + dw + 5, cy + P.baseline(diffTop + 44 - 15, 15), 0, 'left');
+  }
+
+  /* 优劣势标签 */
+  ctx.font = T.serif(11.5, 400);
+  const tw = UI.measureSpaced(ctx, d.tag || '', 2) + 24;
+  UI.fillRoundRect(ctx, cx + (cw - tw) * 0.5, cy + tagTop, tw, 21, 99,
+    d.tone === 'even' ? T.paper : T.accentSoft);
+  ctx.fillStyle = toneColor;
+  UI.drawSpacedText(ctx, d.tag || '', cx + cw * 0.5, cy + P.baseline(tagTop, 11.5) + 3.5, 2, 'center');
+
+  /* 目差条：领先方朱红、落后方玉绿、均势副墨 */
+  const pct = Math.max(0, Math.min(100, d.mePct == null ? 50 : d.mePct));
+  const bx = cx + 22;
+  roundPath(ctx, bx, cy + barY, inner, 9, 9);
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = T.paper;
+  ctx.fillRect(bx, cy + barY, inner, 9);
+  ctx.fillStyle = barColorOf(d.meCls);
+  ctx.fillRect(bx, cy + barY, inner * pct / 100, 9);
+  ctx.fillStyle = barColorOf(d.aiCls);
+  ctx.fillRect(bx + inner * pct / 100, cy + barY, inner * (1 - pct / 100), 9);
+  ctx.restore();
+
+  ctx.font = T.serif(12, 400);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, '你 ' + (d.my || '—') + ' 目', bx, cy + P.baseline(labelTop, 12), 0.5, 'left');
+  ctx.fillStyle = T.ink2;
+  const aiTxt = '对手 ' + (d.ai || '—') + ' 目';
+  const aiW = UI.measureSpaced(ctx, aiTxt, 0.5);
+  UI.drawSpacedText(ctx, aiTxt, bx + inner - aiW, cy + P.baseline(labelTop, 12), 0.5, 'left');
+
+  ctx.font = T.serif(12.5, 400);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, '提子 · 你 ' + (d.capMe | 0) + ' 子 / 对手 ' + (d.capAI | 0) + ' 子',
+    cx + cw * 0.5, cy + P.baseline(capTop, 12.5), 1, 'center');
+
+  ctx.font = T.sans(10.5, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, '含贴目 ' + d.komi + ' 目 · 终局以数子为准',
+    cx + cw * 0.5, cy + P.baseline(noteTop, 10.5), 0.5, 'center');
+
+  UI.fillRoundRect(ctx, bx, cy + okTop, inner, 42, 13, T.jade);
+  ctx.font = T.sans(14, 400);
+  ctx.fillStyle = T.jadeInk;
+  UI.drawSpacedText(ctx, '确 定', cx + cw * 0.5, cy + okTop + 27, 3, 'center');
+
+  this.analysisOk = { x: bx, y: cy + okTop, w: inner, h: 42 };
+};
+
+function barColorOf(cls) {
+  return cls === 'red' ? T.accent : (cls === 'green' ? T.jade : T.ink2);
+}
+
+function roundPath(ctx, x, y, w, h, r) {
+  r = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
 
 /* 按宽度折行，返回行数组（供先量后画） */
 const NO_LINE_START = '，。、；：！？）」』】》〉…—·,.!?;:)]}';
@@ -1384,6 +1589,8 @@ function wrapLines(ctx, text, maxW) {
 /* 按下命中：分层次序与 onTap 一致（浮层 > 结算卡 > 页头与落款 > 控条 > 棋盘）。
    只回报带 pk 的块；棋盘落子与路数胶囊不加按压态（App 版也没有 :active）。 */
 Play.prototype.pressAt = function (x, y) {
+  if (this.analysis) return null;   /* 形势卡：模态，不落按下态 */
+
   if (this.askBox) {
     if (this.askBox.menu) {
       const rows = this.menuRects || [];
@@ -1395,7 +1602,7 @@ Play.prototype.pressAt = function (x, y) {
   }
 
   const hs = this.hits || [];
-  if (this.over && !this.over.hidden) {
+  if (this.over && !this.overClosed) {
     if (inRect(x, y, this.overReview)) return { pk: 'rbtn:review' };
     /* 结算卡铺满下半屏，但顶栏图标仍可点（同 onTap 的处置）；
        返回钮此时没有动作（App 版 #verdictOverlay 全屏拦截），不给按下态免得空响 */
@@ -1429,15 +1636,25 @@ Play.prototype.onTap = function (x, y) {
   const L = this.L;
   if (!L) return false;
 
+  /* 形势卡是模态：点「确定」或卡外都收起 */
+  if (this.analysis) {
+    this.analysis = null;
+    this.app.invalidate();
+    return true;
+  }
+
   /* 二次确认 / 礼数菜单压在最上层：终局后仍可开礼数，故先于结算卡判定 */
   if (this.askBox) return this.tapAsk(x, y);
 
-  /* 结果浮层优先：查看战局只收起卡片，终局棋面留着细看，仍不接受落子 */
-  if (this.over && !this.over.hidden) {
+  /* 结算卡优先；收起之后走正常入口，但棋面仍冻结（见末尾） */
+  if (this.over && !this.overClosed) {
     if (inRect(x, y, this.overAgain)) {
       this.over = null;
+      this.overClosed = false;
       this.recorded = false;      /* 新一局重新记账 */
       this.startedAt = Date.now();/* 用时也从头算 */
+      this.replayId = '';         /* 上一局的棋谱 id 不再指给新局 */
+      this.overPinned = false;
       this.resetOffers();
       this.engine.restart();
       this.saveNow();
@@ -1445,7 +1662,8 @@ Play.prototype.onTap = function (x, y) {
       return true;
     }
     if (inRect(x, y, this.overReview)) {
-      this.over.hidden = true;
+      /* 查看战局：收起卡片，棋面留着细看；底部换成复盘 / 存谱 / 重开 */
+      this.overClosed = true;
       this.app.invalidate();
       return true;
     }
@@ -1462,21 +1680,6 @@ Play.prototype.onTap = function (x, y) {
       if (h.type === 'snd') { Sound.toggleWith(this.app); this.app.invalidate(); return true; }
       if (h.type === 'offer') { this.openMore(); return true; }
       if (h.type === 'theme') { this.applyTheme(h.id); return true; }
-    }
-    return true;
-  }
-  if (this.over && this.over.hidden) {
-    /* 终局后棋面冻结：只剩顶栏与落款的入口可用 */
-    const hs = this.hits || [];
-    for (let i = 0; i < hs.length; i++) {
-      const h = hs[i];
-      if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
-      if (h.type === 'back') { this.askLeave(false); return true; }
-      if (h.type === 'persona') { this.togglePersona(); return true; }
-      if (h.type === 'snd') { Sound.toggleWith(this.app); this.app.invalidate(); return true; }
-      if (h.type === 'offer') { this.openMore(); return true; }
-      if (h.type === 'theme') { this.applyTheme(h.id); return true; }
-      if (h.type === 'home') { this.askLeave(true); return true; }
     }
     return true;
   }
@@ -1511,6 +1714,9 @@ Play.prototype.onTap = function (x, y) {
       return true;
     }
   }
+
+  /* 终局后棋面冻结：顶栏与控制条仍可用，落子不再响应 */
+  if (this.over) return true;
 
   /* 交给棋种处理棋盘内点击 */
   if (this.engine) {
@@ -1628,6 +1834,43 @@ Play.prototype.onBtn = function (id) {
   const e = this.engine;
   if (!e) return;
   if (id === 'more') { this.openMore(); return; }
+
+  /* 看过棋面的三个动作：先于棋种的 act 分派，免得被棋种按钮名吞掉 */
+  if (id === 'endReplay') {
+    const uid = Store.active();
+    if (!uid || !this.replayId) { this.app.toast('访客不记棋谱'); return; }
+    this.app.openReplay(uid, this.replayId);
+    return;
+  }
+  if (id === 'endArchive') {
+    const uid = Store.active();
+    if (!uid || !this.replayId) { this.app.toast('访客不留存档'); return; }
+    if (this.overPinned) return;
+    const r = Replay.pin(uid, this.replayId);
+    if (!r.ok) { this.app.toast(r.msg || '存谱未成'); return; }
+    this.overPinned = true;
+    this.app.toast('棋谱已存档');
+    this.app.invalidate();
+    return;
+  }
+  if (id === 'endRestart') {
+    if (this.thinking) { this.app.toast('AI 正在思考'); return; }
+    const self = this;
+    this.ctx.confirm('另开新局', '胜负已定枰已静 · 再开一局论高下', '重开', function () {
+      self.over = null;
+      self.overClosed = false;
+      self.recorded = false;
+      self.startedAt = Date.now();
+      self.replayId = '';
+      self.overPinned = false;
+      self.resetOffers();
+      self.engine.restart();
+      self.saveNow();
+    }, '取消');
+    this.app.invalidate();
+    return;
+  }
+
   if (e.act) { e.act(id); return; }
   if (id === 'undo') { if (e.undo) e.undo(); return; }
   if (id === 'hint') { if (e.hint) e.hint(); return; }
@@ -2081,7 +2324,7 @@ Play.prototype.animating = function () {
   /* 浮层入场：遮罩 0.2s 淡入 + 卡片 0.22s 上浮 */
   if (this.askBox && Date.now() < this.askBorn + 240) return true;
   /* 结算卡印章入场 + 两圈光晕 + 胜局辉光，约 2.9 秒内持续重绘 */
-  if (this.over && !this.over.hidden && Date.now() < this.overBorn + 2900) return true;
+  if (this.over && !this.overClosed && Date.now() < this.overBorn + 2900) return true;
   /* 气泡淡入淡出与展示期间需要持续重绘 */
   if (this.say && Date.now() < this.say.born + this.say.dur + SAY_FADE) return true;
   return false;

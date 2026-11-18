@@ -95,18 +95,17 @@ p3.ctx.lockLeave(false);
 p3.onTap(bk3.x + bk3.w * 0.5, bk3.y + bk3.h * 0.5);
 ok(!!p3.askBox, '解锁后恢复确认');
 
-/* 终局：先收起结算卡（App 版看过棋面才走），再返回不再确认 */
+/* 终局：结算卡全屏拦截，返回键不再离开；退出走「返回大厅」 */
 p3.askBox = null;
 render(p3);
 p3.ctx.gameOver('你胜', '连五', 'win');
 render(p3);
-const rv = p3.overReview;
-p3.onTap(rv.x + rv.w * 0.5, rv.y + rv.h * 0.5);
-ok(p3.over && p3.over.hidden, '查看战局收起卡片');
-render(p3);
 const before = app.backs;
 p3.onTap(bk3.x + bk3.w * 0.5, bk3.y + bk3.h * 0.5);
-ok(app.backs === before + 1 && !p3.askBox, '终局后返回不再确认');
+ok(app.backs === before && !p3.askBox, '终局后返回键被结算卡拦下');
+const hm = p3.overHome;
+p3.onTap(hm.x + hm.w * 0.5, hm.y + hm.h * 0.5);
+ok(app.homes === 2, '终局后由「返回大厅」离开');
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

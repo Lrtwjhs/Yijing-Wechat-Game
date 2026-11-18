@@ -1071,7 +1071,26 @@ const Game = (function () {
       if (a < 1) { meCls = 'even'; aiCls = 'even'; }
       else if (diff > 0) { meCls = 'red'; aiCls = 'green'; }
       else { meCls = 'green'; aiCls = 'red'; }
-      /* Canvas 版：形势判断改为文本浮层，目差条与配色交给壳统一处理 */
+      /* 专用形势卡由壳画（同 APK 的 ga-card）；壳没有这个口子时退回文本浮层 */
+      if (ctx.analysis) {
+        ctx.analysis({
+          n: n,
+          side: ME_C === BLACK ? '黑' : '白',
+          who: whoTxt,
+          tag: tagTxt,
+          tone: tone,
+          diff: a < 1 ? 0 : a,
+          my: fmt(myScore),
+          ai: fmt(aiScore),
+          mePct: mePct,
+          meCls: meCls,
+          aiCls: aiCls,
+          capMe: capMe,
+          capAI: capAI,
+          komi: KOMI
+        });
+        return;
+      }
       if (ctx.confirm) {
         ctx.confirm('形 势 判 断',
           (diff > 0 ? '你领先 ' : (diff < 0 ? '对手领先 ' : '均势')) +

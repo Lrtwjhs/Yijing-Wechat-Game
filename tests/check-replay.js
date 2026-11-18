@@ -1,5 +1,5 @@
-/* 复盘校验：棋谱压缩往返、容量与淘汰、对局里逐手抓拍、终局入库、
-   回放屏两种形态能画、以及最要紧的一条——restore 不会把 AI 招出来补一手。 */
+/* 复盘校验：棋谱压缩往返、最近 10 / 手动 100 与存谱去重、对局里逐手抓拍、
+   终局入库、回放屏能画，以及最要紧的一条——restore 不会把 AI 招出来补一手。 */
 const path = require('path');
 const { createCanvas } = require('@napi-rs/canvas');
 const ROOT = path.join(__dirname, '..');
@@ -30,19 +30,11 @@ const Rank = require(path.join(ROOT, 'engine/rank.js'));
 
 const app = {
   invalidate: function () {},
-  toast: function () {},
+  toast: function (t) { app.lastToast = t; },
   back: function () {},
   openLevels: function () {},
-  openReplay: function () {}
+  openReplay: function (uid, id) { app.replay = [uid, id]; }
 };
-
-function render(screen, W, H) {
-  const cv = createCanvas(W * 2, H * 2);
-  const ctx = cv.getContext('2d');
-  ctx.setTransform(2, 0, 0, 2, 0, 0);
-  screen.draw(ctx, W, H, 44, 34);
-  return ctx;
-}
 
 /* ---- 一、快照压缩：数字面板与围棋的 board 字段都要能往返 ---- */
 const s1 = {
@@ -63,19 +55,52 @@ const u2 = Replay.unpack(p2);
 ok(JSON.stringify(u2.board) === JSON.stringify(s2.board), '围棋面板往返一致', JSON.stringify(u2.board));
 ok(u2.hashes === undefined, '不可序列化的 Set 字段丢弃');
 
-/* ---- 二、入库：新的在前、每人十局、访客不收 ---- */
+/* ---- 二、入库：新的在前、最近只留十局、存谱就地移组、访客不收 ---- */
 const ua = Store.add('T_复盘甲');
 ok(ua.ok, '建测试账号', ua.ok ? ua.user.id : ua.msg);
 const uid = ua.user.id;
 ok(Replay.push({ ts: 1, game: 'gomoku', steps: [p1] }, '') === false, '访客不记棋谱');
-ok(Replay.MAX_GAMES === 100, '每人上限 100 局', Replay.MAX_GAMES);
-for (let i = 1; i <= 105; i++) Replay.push({ ts: i, game: 'gomoku', steps: [p1] }, uid);
+ok(Replay.MAX_RECENT === 10 && Replay.MAX_PINNED === 100, '最近 10 / 手动 100',
+  Replay.MAX_RECENT + ' / ' + Replay.MAX_PINNED);
+for (let i = 1; i <= 25; i++) Replay.push({ ts: i, game: 'gomoku', steps: [p1] }, uid);
 const rows = Replay.list(uid);
-ok(rows.length === Replay.MAX_GAMES, '每人只留 ' + Replay.MAX_GAMES + ' 局', rows.length);
-ok(rows[0].ts === 105 && rows[rows.length - 1].ts === 6, '新的在前、旧的先淘汰',
+ok(rows.length === Replay.MAX_RECENT, '最近只留 ' + Replay.MAX_RECENT + ' 局', rows.length);
+ok(rows[0].ts === 25 && rows[rows.length - 1].ts === 16, '新的在前、旧的先淘汰',
   rows[0].ts + ' … ' + rows[rows.length - 1].ts);
+ok(!!rows[0].id, '每条棋谱都有 id', rows[0].id);
+
+const keep = rows[0].id;
+const pr = Replay.pin(uid, keep);
+ok(pr.ok, '存谱成功');
+ok(Replay.pinned(uid).length === 1 && Replay.recent(uid).length === 9,
+  '存谱后从最近移到手动，不复制', Replay.pinned(uid).length + ' / ' + Replay.recent(uid).length);
+ok(Replay.list(uid).length === 10, '总条数不变', Replay.list(uid).length);
+ok(Replay.pin(uid, keep).ok && Replay.pinned(uid).length === 1, '重复存谱不重复计');
+ok(Replay.remove(uid, keep) && !Replay.find(uid, keep), '删谱按 id 删掉');
+ok(Replay.list(uid).length === 9, '删后少一条', Replay.list(uid).length);
+
+/* 手动满 100：第 101 局拒绝 */
+for (let i = 0; i < 100; i++) {
+  const r = Replay.push({ ts: 1000 + i, game: 'gomoku', steps: [p1] }, uid);
+  Replay.pin(uid, r);
+}
+ok(Replay.pinned(uid).length === 100, '手动存满 100 局', Replay.pinned(uid).length);
+const extra = Replay.push({ ts: 9999, game: 'gomoku', steps: [p1] }, uid);
+const over = Replay.pin(uid, extra);
+ok(!over.ok && over.msg.indexOf('100') >= 0, '第 101 局存谱被拒并提示', over.msg);
 Replay.drop(uid);
 ok(Replay.list(uid).length === 0, '删号连带清棋谱');
+
+/* ---- 二·补、旧数据迁移：没有 id / pinned 的老数组，读时裁到 10 ---- */
+const legacy = [];
+for (let i = 1; i <= 30; i++) legacy.push({ ts: i, game: 'gomoku', res: 'win', steps: [p1] });
+store[Replay.KEY] = {};
+store[Replay.KEY]['legacy'] = legacy;
+const lm = Replay.list('legacy');
+ok(lm.length === 10, '旧数据读时裁到最近 10', lm.length);
+ok(!!lm[0].id && lm[0].pinned === false, '旧数据补上 id 与 pinned', lm[0].id + ' / ' + lm[0].pinned);
+ok(lm[0].ts === 30 && lm[9].ts === 21, '留下的是最新的十条', lm[0].ts + ' … ' + lm[9].ts);
+delete store[Replay.KEY];
 
 /* ---- 三、对局里逐手抓拍，终局入库 ---- */
 const ub = Store.add('T_复盘乙');
@@ -96,33 +121,63 @@ p.startedAt = Date.now() - 5000;
 p.replaySave();
 const saved = Replay.list(ub.user.id);
 ok(saved.length === 1, '终局入库一局', saved.length);
+ok(!!p.replayId && p.replayId === saved[0].id, '对局记住本局棋谱 id', p.replayId);
 ok(saved[0] && saved[0].steps.length >= 2 && saved[0].n >= 1, '入库带棋谱与手数',
   saved[0] && (saved[0].steps.length + ' 步 / ' + saved[0].n + ' 手'));
 ok(saved[0] && saved[0].res === 'win', '胜负随流水一起入库', saved[0] && saved[0].res);
+ok(saved[0] && saved[0].pinned === false, '新入库的默认未收藏');
 
-/* ---- 四、回放屏：列表能画、细看能画且字不打架 ---- */
-const rv = new Review(app, ub.user.id);
-const listCtx = render(rv, 375, 812);
-ok(rv.hits.some(function (h) { return h.type === 'row'; }), '列表态登记了对局行');
-ok(!!listCtx, '列表态绘制不炸');
+/* ---- 三·补、查看战局后：复盘回放 / 棋谱存档 / 重开 ---- */
+p.draw(g, 375, 812, 44, 34);
+ok(!!p.overReview, '结算卡有「查看战局」');
+p.onTap(p.overReview.x + p.overReview.w * 0.5, p.overReview.y + p.overReview.h * 0.5);
+ok(p.overClosed, '查看战局后收起结算卡');
+p.draw(g, 375, 812, 44, 34);
+function endBtn(id) {
+  const bs = p.L.btns || [];
+  for (let i = 0; i < bs.length; i++) if (bs[i].id === id) return bs[i];
+  return null;
+}
+const bReplay = endBtn('endReplay');
+const bArch = endBtn('endArchive');
+const bRestart = endBtn('endRestart');
+ok(!!bReplay && !!bArch && !!bRestart, '棋面底部有复盘回放 / 棋谱存档 / 重开',
+  (p.L.btns || []).map(function (b) { return b.id; }).join(','));
+p.onTap(bArch.x + bArch.w * 0.5, bArch.y + bArch.h * 0.5);
+ok(p.overPinned && Replay.pinned(ub.user.id).length === 1, '棋谱存档把本局移入存谱',
+  Replay.pinned(ub.user.id).length);
+p.draw(g, 375, 812, 44, 34);
+ok(endBtn('endArchive').on === false && endBtn('endArchive').label === '已存档',
+  '存过之后按钮置灰并改名');
+p.onTap(bArch.x + bArch.w * 0.5, bArch.y + bArch.h * 0.5);
+ok(Replay.pinned(ub.user.id).length === 1, '再点不重复存', Replay.pinned(ub.user.id).length);
+p.onTap(bReplay.x + bReplay.w * 0.5, bReplay.y + bReplay.h * 0.5);
+ok(!!app.replay && app.replay[0] === ub.user.id && app.replay[1] === p.replayId,
+  '复盘回放打开本局', app.replay && app.replay.join(' / '));
+p.thinking = false;   /* 手造终局没过 ctx.gameOver，思考标记得手动落下 */
+p.onTap(bRestart.x + bRestart.w * 0.5, bRestart.y + bRestart.h * 0.5);
+ok(!!p.askBox && p.askBox.title === '另开新局', '重开先问一句', p.askBox && p.askBox.title);
+p.askBox = null;
+Replay.pin(ub.user.id, p.replayId);
 
-rv._open(0);
+/* ---- 四、回放屏：单局能画且字不打架 ---- */
+const rv = new Review(app, ub.user.id, saved[0].id);
 const dctx = createCanvas(750, 1624).getContext('2d');
 dctx.setTransform(2, 0, 0, 2, 0, 0);
-const pr = Probe.attach(dctx, { dpr: 2 });
+const prb = Probe.attach(dctx, { dpr: 2 });
 rv.draw(dctx, 375, 812, 44, 34);
-pr.detach();
-const outs = Probe.outside(pr.list, 375, 812, 0, 812, 0.5);
-ok(outs.length === 0, '细看态文字不出界', outs.length ? outs.map(function (b) { return b.text; }).join('/') : pr.list.length + ' 框');
-ok(Probe.overlaps(pr.list, 0.5).length === 0, '细看态文字不叠字');
-const allText = pr.list.map(function (b) { return b.text; }).join('');
-ok(allText.indexOf('回') >= 0 && allText.indexOf('放') >= 0, '细看页标题含「回放」');
-ok(allText.indexOf('逆') >= 0 || allText.indexOf('旅') >= 0, '细看页有通用落款诗句');
-const poem = pr.list.filter(function (b) { return b.text === '逆'; })[0];
+prb.detach();
+const outs = Probe.outside(prb.list, 375, 812, 0, 812, 0.5);
+ok(outs.length === 0, '回放文字不出界', outs.length ? outs.map(function (b) { return b.text; }).join('/') : prb.list.length + ' 框');
+ok(Probe.overlaps(prb.list, 0.5).length === 0, '回放文字不叠字');
+const allText = prb.list.map(function (b) { return b.text; }).join('');
+ok(allText.indexOf('回') >= 0 && allText.indexOf('放') >= 0, '页标题含「回放」');
+ok(allText.indexOf('逆') >= 0 || allText.indexOf('旅') >= 0, '回放页有通用落款诗句');
+const poem = prb.list.filter(function (b) { return b.text === '逆'; })[0];
 const ctrlHit = rv.hits.filter(function (h) { return h.type === 'ctrl'; })[0];
 ok(!!poem && !!ctrlHit && ctrlHit.y + ctrlHit.h <= poem.y0 + 1, '控制条落在通用落款上方',
   poem ? ('控制条底 ' + (ctrlHit.y + ctrlHit.h) + ' / 落款顶 ' + poem.y0) : '未找到落款');
-ok(!!rv.engine, '细看态建起了引擎');
+ok(!!rv.engine, '回放建起了引擎');
 const st0 = Replay.unpack(saved[0].steps[0]);
 ok(JSON.stringify(rv.engine.snapshot().bd) === JSON.stringify(st0.bd), '回放首帧与棋谱同一局面');
 
@@ -152,12 +207,12 @@ ok(!!vB && vB.c === String(T.jade), '胜用主题青绿', vB && vB.c);
 ok(!!vS && !!vT && vS.c !== vT.c, '手数与用时颜色不同', vS && (vS.c + ' / ' + vT.c));
 
 /* 负要朱红：改成负局再画一次，只验这一段的取色 */
-rv.rows[0].res = 'lose';
+rv.rec.res = 'lose';
 spy.length = 0;
 rv.draw(spyCtx, 375, 812, 44, 34);
 const vL = lastOf('负');
 ok(!!vL && vL.c === String(T.accent), '负用主题朱红', vL && vL.c);
-rv.rows[0].res = saved[0].res;
+rv.rec.res = saved[0].res;
 
 const before = rv.step;
 rv._step(1);
@@ -201,6 +256,15 @@ ok(sare.length === 0, '320×568 下文字不出界', sare.length ? sare.map(func
 ok(rv.hits.filter(function (h) { return h.type === 'spd'; }).length === 8, '小屏倍速条仍是 8 档');
 rv.destroy();
 
+/* 不存在的 id：不炸，给一句「已不在」 */
+const gone = new Review(app, ub.user.id, 'nope');
+const gctx = createCanvas(750, 1624).getContext('2d');
+gctx.setTransform(2, 0, 0, 2, 0, 0);
+let missingOk = true;
+try { gone.draw(gctx, 375, 812, 44, 34); } catch (e) { missingOk = false; }
+ok(missingOk && !gone.engine, '棋谱已删时回放页不炸');
+gone.destroy();
+
 /* ---- 五、国际象棋：快照里是 AI 回合，回放不能让它自动走一手 ---- */
 const uc = Store.add('T_复盘丙');
 Store.setActive(uc.user.id);
@@ -214,14 +278,12 @@ const csaved = Replay.list(uc.user.id);
 const raw = Replay.unpack(csaved[0].steps[csaved[0].steps.length - 1]);
 raw.turn = 0;
 csaved[0].steps[csaved[0].steps.length - 1] = Replay.pack(raw);
-store[Replay.KEY] = store[Replay.KEY];      /* 保持内存档 */
 const store2 = {};
 store2[Replay.KEY] = {};
 store2[Replay.KEY][uc.user.id] = csaved;
 store[Replay.KEY] = store2[Replay.KEY];
 
-const rc = new Review(app, uc.user.id);
-rc._open(0);
+const rc = new Review(app, uc.user.id, csaved[0].id);
 const fp = rc.engine.snapshot().bd.join(',');
 const mv0 = rc.engine.moves();
 setTimeout(function () {

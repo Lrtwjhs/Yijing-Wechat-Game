@@ -86,13 +86,13 @@ function renderOnce(p, W, H, save) {
   await sleep(3200);
   check('围棋 停一手生效', p.engine.moves() >= nBeforePass, nBeforePass + ' → ' + p.engine.moves());
 
-  /* 形势判断（弹确认框即算通过） */
+  /* 形势判断（出专用形势卡即算通过） */
   p.engine.act('analysis');
   await sleep(60);
-  check('围棋 形势判断出浮层', !!p.askBox);
-  if (p.askBox) {
+  check('围棋 形势判断出形势卡', !!p.analysis);
+  if (p.analysis) {
     renderOnce(p, 375, 812, 'play-go-3.png');
-    p.askBox = null;
+    p.analysis = null;
   }
 
   /* 存档往返 */
