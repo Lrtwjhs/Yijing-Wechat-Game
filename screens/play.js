@@ -1771,47 +1771,22 @@ const OFFER_DEFS = [
 Play.prototype.openMore = function () {
   /* 数棋中入口锁定：App 版把礼数钮直接置 disabled，点了毫无反馈，照抄静默 */
   if (this.offerLocked) return;
-  const e = this.engine;
-  let menu;
-  let keys;
-  let title = '策 略';
-  let msg = '每局最多三次 · 由对手定夺';
-  if (e && e.moreMenu) {
-    /* 棋种自带的礼数项（围棋只有认输与求和） */
-    const raw = e.moreMenu();
-    const self = this;
-    keys = [];
-    menu = raw.map(function (it) {
-      const def = OFFER_DEFS.filter(function (d) { return d.n === it.text; })[0];
-      const k = def ? def.k : '';
-      const left = k ? self.offerLeft[k] : 3;
-      const wait = k ? self.offerWait(k) : 0;
-      const usable = !self.over && left > 0 && wait <= 0;
-      if (k) keys.push(k);
-      return {
-        text: it.text, desc: def ? def.d : '', k: k,
-        extra: k ? ('余 ' + left + (wait > 0 && !self.over && left > 0 ? ' · 候 ' + wait + ' 秒' : '')) : '',
-        on: usable,
-        fn: it.fn
-      };
-    });
-  } else {
-    const self = this;
-    keys = OFFER_DEFS.map(function (d) { return d.k; });
-    menu = OFFER_DEFS.map(function (def) {
-      const left = self.offerLeft[def.k];
-      const wait = self.offerWait(def.k);
-      const usable = !self.over && left > 0 && wait <= 0;
-      return {
-        text: def.n, desc: def.d, k: def.k,
-        extra: '余 ' + left + (wait > 0 && !self.over && left > 0 ? ' · 候 ' + wait + ' 秒' : ''),
-        on: usable,
-        fn: function () { self.doOffer(def.k); }
-      };
-    });
-  }
+  const self = this;
+  /* 同 App 版：五种棋一律三行（围棋也保留招降），不按棋种裁项 */
+  const keys = OFFER_DEFS.map(function (d) { return d.k; });
+  const menu = OFFER_DEFS.map(function (def) {
+    const left = self.offerLeft[def.k];
+    const wait = self.offerWait(def.k);
+    const usable = !self.over && left > 0 && wait <= 0;
+    return {
+      text: def.n, desc: def.d, k: def.k,
+      extra: '余 ' + left + (wait > 0 && !self.over && left > 0 ? ' · 候 ' + wait + ' 秒' : ''),
+      on: usable,
+      fn: function () { self.doOffer(def.k); }
+    };
+  });
   this.askBox = {
-    title: title, msg: msg, menu: menu, keys: keys, cancelText: '收 起',
+    title: '策 略', msg: '每局最多三次 · 由对手定夺', menu: menu, keys: keys, cancelText: '收 起',
     /* 礼数之下两枚存档键：终局后「当前存档」置灰，「读取存档」仍可翻旧档 */
     actions: [
       { k: 'save', text: '当 前 存 档', on: !this.over },

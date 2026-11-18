@@ -114,6 +114,25 @@ ok(holdShort >= 1900 && holdShort <= 2400, '短句等待在 1.9~2.4 秒', String
 ok(holdLong <= 2400, '长句等待封顶 2.4 秒', String(holdLong));
 ok(holdLong > holdShort, '字数越多等得越久');
 
+/* ---- 三策略面板：同 App 版，围棋也保留招降，冷却读数逐秒走 ---- */
+const g = new Play(app, 'go', { side: 'black', levelN: 3 });
+g.say = null;
+g.offerLast.surrender = NOW - 5500;
+g.openMore();
+ok(g.askBox.menu.length === 3 && g.askBox.menu[2].text === '招降',
+  '围棋也是三策略', g.askBox.menu.map(function (m) { return m.text; }).join('/'));
+ok(g.askBox.keys.length === 3, 'AI·余策三列', String(g.askBox.keys.length));
+ok(g.askBox.menu[2].extra === '余 3 · 候 55 秒', '招降冷却读数', g.askBox.menu[2].extra);
+NOW += 1000;
+g.refreshOfferMenu();
+ok(g.askBox.menu[2].extra === '余 3 · 候 54 秒', '冷却每秒递减', g.askBox.menu[2].extra);
+g.stopOfferTick();
+NOW += 55000;
+g.refreshOfferMenu();
+ok(g.askBox.menu[2].on === true && g.askBox.menu[2].extra === '余 3',
+  '冷却归零恢复可点', g.askBox.menu[2].extra + ' on=' + g.askBox.menu[2].on);
+g.destroy();
+
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
 Date.now = realNow;
 process.exit(fail ? 1 : 0);
