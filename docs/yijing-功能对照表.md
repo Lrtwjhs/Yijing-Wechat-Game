@@ -135,7 +135,7 @@
 | 台词开关 | `yj_persona_on` | ✅ |
 | 账号表 | `yj_users_v1`（上限 5 位） | ✅ |
 | 战绩 | `yj_stats_v2`（键 `执子@档位`） | ✅ |
-| 终局流水 | `yj_hist_v1` | ✅ 每人 1000 / 全机 5000 |
+| 终局流水 | `yj_hist_v1` | ✅ 每人 500 / 全机 2500（有意低于 App 版） |
 | 对局存档 | `yj_save_v1_uid\|棋种\|档位\|执子` | 🔁 单档单键（App 版为一个大对象） |
 
 ## 十一、存档 · 续弈 · 记账
@@ -150,7 +150,7 @@
 | 战绩记账 | 终局记一次；再来一局 / 重开 / 新局复位；访客不累计 | ✅ |
 | 三页同账 | 用户页（按棋种）、难度页（按档位）、执子页（按执子）同源 | ✅ |
 | 旧账迁移 | App 版把无难度后缀的老账拆回各档 | ➖ 新载体无旧账 |
-| 对局历史 Hist | 终局流水 `yj_hist_v1`：ts / game / side / lv / res / why / n / dur | ✅ 只写不读，与 App 版同容量（每人 1000 / 全机 5000）、同截断、删号连带清 |
+| 对局历史 Hist | 终局流水 `yj_hist_v1`：ts / game / side / lv / res / why / n / dur | ✅ 只写不读；字段与截断同 App 版，容量有意减半（每人 500 / 全机 2500），删号连带清 |
 
 ## 十二、音效 · 触感 · 轻提示
 
@@ -229,8 +229,8 @@ App 版这几处的原始口径（供日后核对）：
   `.homebtn:active{scale(.93)}`、`.orow:active{scale(.982)}`，过渡一律 `.13s ease`
 - `.sndbtn/.gback:active{background:var(--line)}`、`.cbtn:active{background:var(--paper)}`、
   `.aver:active{opacity:.62}`、`.rbtn.review:active{filter:brightness(.97)}`
-- `Hist`：键 `yj_hist_v1`，`MAX=1000` / `TOTAL=5000`，`trim` 只截当前账号、
-  全机超限时按 `ts` 保留最新 5000 条
+- `Hist`：键 `yj_hist_v1`，`MAX=500` / `TOTAL=2500`，`trim` 只截当前账号、
+  全机超限时按 `ts` 保留最新 2500 条
 
 ## 十七、逻辑层复核与补齐（2026-11-16 夜）
 

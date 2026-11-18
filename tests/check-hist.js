@@ -75,14 +75,14 @@ g2.ctx.gameOver('和棋 · 平分秋色', '共 200 手', 'draw', '数子');
 const last = Hist.list(uid).slice(-1)[0];
 ok(last && last.game === 'go' && last.side === 'white' && last.lv === 5, '另一棋种单独记', last && last.game + '/' + last.side + '/' + last.lv);
 
-/* ---- 六、每人 1000 条上限 ---- */
-for (let i = 0; i < 1005; i++) {
+/* ---- 六、每人上限（Hist.MAX） ---- */
+for (let i = 0; i < Hist.MAX + 5; i++) {
   Hist.push({ ts: 1000 + i, game: 'gomoku', side: 'black', lv: 1, res: 'win', why: '连五', n: 9, dur: 30 }, uid);
 }
 const capped = Hist.list(uid);
-ok(capped.length === Hist.MAX, '每人截到 1000 条', capped.length);
-ok(capped[capped.length - 1].ts === 1000 + 1004, '留最新的一条', capped[capped.length - 1].ts);
-ok(capped[0].ts === 1000 + 1005 - Hist.MAX, '最旧的被挤掉', capped[0].ts);
+ok(capped.length === Hist.MAX, '每人截到 ' + Hist.MAX + ' 条', capped.length);
+ok(capped[capped.length - 1].ts === 1000 + Hist.MAX + 4, '留最新的一条', capped[capped.length - 1].ts);
+ok(capped[0].ts === 1000 + Hist.MAX + 5 - Hist.MAX, '最旧的被挤掉', capped[0].ts);
 
 /* ---- 七、写入者的记录被截，别人的不动（App 版 trim 只处理当前账号） ---- */
 const b = Store.add('第二人');
@@ -90,25 +90,26 @@ const u2 = b.user.id;
 const a = {};
 a[u2] = [];
 a[uid] = [];
-for (let i = 0; i < 3000; i++) a[u2].push({ ts: 5000 + i, game: 'go', side: 'black', lv: 2, res: 'win', why: '数子', n: 100, dur: 600 });
-for (let i = 0; i < 3000; i++) a[uid].push({ ts: 9000 + i, game: 'go', side: 'black', lv: 2, res: 'loss', why: '数子', n: 100, dur: 600 });
+const N2 = 1200;                     /* 低于全机上限，专测「只截写入者」 */
+for (let i = 0; i < N2; i++) a[u2].push({ ts: 5000 + i, game: 'go', side: 'black', lv: 2, res: 'win', why: '数子', n: 100, dur: 600 });
+for (let i = 0; i < N2; i++) a[uid].push({ ts: 9000 + i, game: 'go', side: 'black', lv: 2, res: 'loss', why: '数子', n: 100, dur: 600 });
 store[Hist.KEY] = a;
 Hist.push({ ts: 99999, game: 'go', side: 'black', lv: 2, res: 'win', why: '数子', n: 1, dur: 1 }, uid);
-ok(Hist.list(uid).length === Hist.MAX, '存入者截到 1000 条', Hist.list(uid).length);
-ok(Hist.list(u2).length === 3000, '别人的记录不被动', Hist.list(u2).length);
-ok(Hist.count() === 4000, '总数 4000（1000 + 3000）', Hist.count());
+ok(Hist.list(uid).length === Hist.MAX, '存入者截到 ' + Hist.MAX + ' 条', Hist.list(uid).length);
+ok(Hist.list(u2).length === N2, '别人的记录不被动', Hist.list(u2).length);
+ok(Hist.count() === Hist.MAX + N2, '总数 ' + (Hist.MAX + N2), Hist.count());
 
-/* ---- 八、全机 5000 条上限（五人各 1400，一次写入触发） ---- */
+/* ---- 八、全机上限（五人各 600，一次写入触发） ---- */
 const many = {};
 for (let k = 0; k < 5; k++) {
   many['u' + k] = [];
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 600; i++) {
     many['u' + k].push({ ts: 100000 + k * 10000 + i, game: 'go', side: 'black', lv: 2, res: 'win', why: '数子', n: 1, dur: 1 });
   }
 }
 store[Hist.KEY] = many;
 Hist.push({ ts: 999999, game: 'go', side: 'black', lv: 2, res: 'win', why: '数子', n: 1, dur: 1 }, 'u0');
-ok(Hist.count() === Hist.TOTAL, '全机截到 5000 条', Hist.count());
+ok(Hist.count() === Hist.TOTAL, '全机截到 ' + Hist.TOTAL + ' 条', Hist.count());
 const all = raw();
 const keptNewest = Object.keys(all).some(k => (all[k] || []).some(x => x.ts === 999999));
 ok(keptNewest, '刚记的一条没被截掉');
