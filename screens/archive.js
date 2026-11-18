@@ -3,8 +3,8 @@
    再下两枚选项「存档中 / 已终局」；页头、标题、选项固定，只换中间列表。
 
    存档中：自动（每棋种 × 执子一格，共十格，终局即消）/ 手动（最多百局，终局仍在）。
-   已终局：最近（最新十局，未存谱）/ 存谱（最多百局）。归属唯一 —— 存谱后从
-   最近移出，只出现在存谱；两处删除都是彻底删除这条棋谱。 */
+   已终局：最近（最新十局，满十自动淘汰）/ 存谱（最多百局）。两处独立 ——
+   存谱后仍留在最近；存谱里删除只是取消存谱，最近里删除只移出最近。 */
 
 const T = require('../theme.js');
 const UI = require('../core/ui.js');
@@ -253,13 +253,13 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   const isSave = this.tab === 'saves';
   const bar = this.tab === 'saves'
     ? (this.sub === 'manual' ? BAR.manual : BAR.auto)
-    : (this.sub === 'pinned' ? BAR.pinned : BAR.recent);
+    : (this.sub === 'pinned' || item.pinned ? BAR.pinned : BAR.recent);
   P.cardRow(ctx, x, y, w, ROW_H, { leftBar: bar });
 
   let acts;
   if (isSave) acts = ['继续', '删除'];
   else if (this.sub === 'pinned') acts = ['复盘', '删除'];
-  else acts = ['复盘', '存谱', '删除'];
+  else acts = item.pinned ? ['复盘', '删除'] : ['复盘', '存谱', '删除'];
 
   const totalW = acts.length * 40 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
@@ -383,22 +383,39 @@ Archive.prototype._askDelete = function (it) {
   const self = this;
   const meta = MOD.meta(it.game) || { name: '对局' };
   const isSave = this.tab === 'saves';
-  const msg = isSave
-    ? '「' + meta.name + ' · ' + (it.sideName || '') + ' · 第 ' + (it.mv | 0) + ' 手」的存档将删除，此局不可再续。'
-    : '「' + meta.name + ' · ' + (VERDICT[it.res] || '—') + ' · ' + (it.n | 0) + ' 手」的' +
-      (this.sub === 'pinned' ? '存谱' : '棋谱') + '将删除，不可恢复。';
+  const inPinned = !isSave && this.sub === 'pinned';
+  /* 另一处还留着，就是「移除」；两处都没了，才是真删 */
+  const keepOther = inPinned ? !!it.inRecent : !!it.pinned;
+  const name = '「' + meta.name + ' · ' +
+    (isSave
+      ? (it.sideName || '') + ' · 第 ' + (it.mv | 0) + ' 手'
+      : (VERDICT[it.res] || '—') + ' · ' + (it.n | 0) + ' 手') + '」';
+  let msg;
+  if (isSave) {
+    msg = name + '的存档将删除，此局不可再续。';
+  } else if (keepOther) {
+    msg = name + (inPinned
+      ? '将从存谱移除，最近对局中仍保留。'
+      : '将从最近移除，存谱中仍保留。');
+  } else {
+    msg = name + '的' + (inPinned ? '存谱' : '棋谱') + '将删除，不可恢复。';
+  }
   this.confirm.open({
-    title: isSave ? '删 除 存 档' : (this.sub === 'pinned' ? '删 除 存 谱' : '删 除 棋 谱'),
+    title: isSave
+      ? '删 除 存 档'
+      : (inPinned ? (keepOther ? '取 消 存 谱' : '删 除 存 谱') : (keepOther ? '移 出 最 近' : '删 除 棋 谱')),
     msg: msg,
-    okText: '删除',
+    okText: isSave || !keepOther ? '删除' : '移除',
     cancelText: '取消',
-    danger: true,
+    danger: isSave || !keepOther,
     onOk: function () {
       if (isSave) {
         if (self.sub === 'manual') Saves.removeManual(self.uid, it.id);
         else Saves.clearAuto(self.uid, it.game, it.side);
+      } else if (inPinned) {
+        Replay.unpin(self.uid, it.id);
       } else {
-        Replay.remove(self.uid, it.id);
+        Replay.removeRecent(self.uid, it.id);
       }
       self.refresh();
     }
