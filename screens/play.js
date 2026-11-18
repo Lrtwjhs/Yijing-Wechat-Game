@@ -1817,13 +1817,17 @@ Play.prototype.openMore = function () {
       fn: function () { self.doOffer(def.k); }
     };
   });
+  /* 访客不留存档：整块存档区不出现，弹窗高度随之收掉 */
+  let uid = 'guest';
+  try { uid = Store.active() || 'guest'; } catch (e) { uid = 'guest'; }
+  const canArchive = uid !== 'guest';
   this.askBox = {
     title: '策 略', msg: '每局最多三次 · 由对手定夺', menu: menu, keys: keys, cancelText: '收 起',
-    /* 礼数之下两枚存档键：终局后「当前存档」置灰，「读取存档」仍可翻旧档 */
-    actions: [
+    /* 礼数之下两枚存档键：终局后「当前存档」置灰，「读取存档」仍可翻旧档；访客两键都不给 */
+    actions: canArchive ? [
       { k: 'save', text: '当 前 存 档', on: !this.over },
       { k: 'load', text: '读 取 存 档', on: true }
-    ]
+    ] : []
   };
   this.startOfferTick();
   this.app.invalidate();
@@ -1952,7 +1956,7 @@ Play.prototype.drawReader = function (ctx, W, H) {
   UI.drawSpacedText(ctx, '存 档', cx + cw * 0.5, cy + 38, 4, 'center');
   ctx.font = T.sans(11, 400);
   ctx.fillStyle = T.ink2;
-  UI.drawSpacedText(ctx, '选 一 局 接 着 下', cx + cw * 0.5, cy + 60, 0.8, 'center');
+  UI.drawSpacedText(ctx, '选 一 局 续 弈', cx + cw * 0.5, cy + 60, 0.8, 'center');
 
   /* 自动 / 手动 */
   const tabs = [{ k: 'auto', t: '自 动' }, { k: 'man', t: '手 动' }];
