@@ -2064,9 +2064,10 @@ Play.prototype._readerArrow = function (ctx, r, dir, on) {
   ctx.lineWidth = 1.4;
   const x = r.x + r.w * 0.5, y = r.y + r.h * 0.5;
   ctx.beginPath();
-  ctx.moveTo(x + dir * 3, y - 4);
-  ctx.lineTo(x - dir * 3, y);
-  ctx.lineTo(x + dir * 3, y + 4);
+  /* 尖角落在 dir 的方向上：dir −1 朝左、+1 朝右 */
+  ctx.moveTo(x - dir * 3, y - 4);
+  ctx.lineTo(x + dir * 3, y);
+  ctx.lineTo(x - dir * 3, y + 4);
   ctx.stroke();
   ctx.restore();
 };
