@@ -268,7 +268,7 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   P.cardRow(ctx, x, y, w, ROW_H, { leftBar: bar });
 
   let acts;
-  if (isSave) acts = ['继续', '删除'];
+  if (isSave) acts = ['续弈', '删除'];
   else if (this.sub === 'pinned') acts = ['复盘', '删除'];
   else acts = item.pinned ? ['复盘', '删除'] : ['复盘', '存谱', '删除'];
 
@@ -278,7 +278,7 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
   const py = y + 19;
   for (let i = 0; i < acts.length; i++) {
     const label = acts[i];
-    const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '继续' ? 'jade' : 'neutral');
+    const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '续弈' ? 'jade' : 'neutral');
     const bx = bx0 + i * 46;
     const pk = 'ar:' + this.tab + ':' + this.sub + ':' + idx + ':' + i;
     this._pill(ctx, bx, py, 40, 22, label, tone, pk);
@@ -378,7 +378,7 @@ Archive.prototype._turn = function (d) {
 
 Archive.prototype._act = function (h) {
   const it = h.item;
-  if (h.act === '继续') {
+  if (h.act === '续弈') {
     this.app.openPlay(it.game, it.lv, it.side, { resume: true, snap: it.snap });
     return;
   }

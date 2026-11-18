@@ -1966,7 +1966,7 @@ Play.prototype.drawReader = function (ctx, W, H) {
     let txt = line;
     while (txt.length > 4 && UI.measureSpaced(ctx, txt, 0.3) > cw - 32 - 20 - 54) txt = txt.slice(0, -1);
     UI.drawSpacedText(ctx, txt, cx + 30, ry + 38, 0.3, 'left');
-    /* 右侧「读取」 */
+    /* 右侧「读档」 */
     const pw = 40, ph = 22;
     const px = cx + cw - 16 - 12 - pw;
     UI.fillRoundRect(ctx, px, ry + (rowH - ph) * 0.5, pw, ph, 11, T.jadeSoft);
@@ -1974,7 +1974,7 @@ Play.prototype.drawReader = function (ctx, W, H) {
     ctx.textAlign = 'center';
     ctx.font = T.serif(11, 400);
     ctx.fillStyle = T.jade;
-    ctx.fillText('读取', px + pw * 0.5, ry + rowH * 0.5 + 4);
+    ctx.fillText('读档', px + pw * 0.5, ry + rowH * 0.5 + 4);
     ctx.textAlign = 'left';
     ctx.restore();
     this.readerRects.rows.push({ it: it, x: cx + 16, y: ry, w: cw - 32, h: rowH });

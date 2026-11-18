@@ -69,21 +69,21 @@ ok(A.auto.length === 1, '自动只列落过手的对局', A.auto.length);
 ok(A.manual.length === 0, '手动为空');
 
 render(A);
-ok(acts(A, '继续').length === 1 && acts(A, '删除').length === 1, '存档中两键齐全');
+ok(acts(A, '续弈').length === 1 && acts(A, '删除').length === 1, '存档中两键齐全');
 
-/* 继续：带快照进对局 */
-const go = acts(A, '继续')[0];
+/* 续弈：带快照进对局 */
+const go = acts(A, '续弈')[0];
 A.onTap(go.x + go.w * 0.5, go.y + go.h * 0.5);
 ok(app.played && app.played[0] === 'gomoku' && app.played[1] === 2 && app.played[2] === 'black',
-  '继续带棋种 / 档位 / 执子', app.played && app.played.join(' / '));
-ok(app.played && app.played[3] && app.played[3].snap === snap, '继续直接交快照');
+  '续弈带棋种 / 档位 / 执子', app.played && app.played.join(' / '));
+ok(app.played && app.played[3] && app.played[3].snap === snap, '续弈直接交快照');
 
 /* 切到手动：空 */
 const subManual = A.hits.filter(function (h) { return h.type === 'sub' && h.key === 'manual'; })[0];
 A.onTap(subManual.x + subManual.w * 0.5, subManual.y + subManual.h * 0.5);
 ok(A.sub === 'manual' && A.page === 0, '切到手动子页');
 render(A);
-ok(acts(A, '继续').length === 0, '手动空页不给按钮');
+ok(acts(A, '续弈').length === 0, '手动空页不给按钮');
 
 /* 手动两局 */
 Saves.addManual(uid, snap, { game: 'gomoku', side: 'black', lv: 2 });
@@ -222,3 +222,4 @@ ok(A.pinned.length === 1 && !!Replay.find(uid, keepId), '存谱那条仍在', A.
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);
+
