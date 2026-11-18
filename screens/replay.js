@@ -171,7 +171,14 @@ Review.prototype._step = function (d) {
   const rec = this.rec;
   if (!rec) return;
   this._stop();
-  this.step = Math.max(0, Math.min(rec.steps.length - 1, this.step + d));
+  const next = Math.max(0, Math.min(rec.steps.length - 1, this.step + d));
+  if (next === this.step) {
+    /* 到头再点：给一句信息条，别让按钮看着失灵 */
+    this.app.toast(d < 0 ? '已 是 第 一 手' : '已 是 最 后 一 手', 1600);
+    this.app.invalidate();
+    return;
+  }
+  this.step = next;
   this._apply(this.step);
   this.app.invalidate();
 };
@@ -213,8 +220,8 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   const rec = this.rec;
   if (!rec) { this._drawMissing(ctx, W, H, safeTop); return; }
   const meta = MOD.meta(rec.game) || { name: '对局' };
-  /* 题名点明这是回放，棋种跟在后面 */
-  this._head(ctx, W, safeTop, '回 放 · ' + meta.name);
+  /* 题名点明这是复盘，棋种跟在后面 */
+  this._head(ctx, W, safeTop, '复 盘 · ' + meta.name);
 
   const padX = PADX;
   const headBottom = P.headBottom(W, safeTop);
@@ -260,7 +267,7 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   segs(ctx, [
     { t: '第 ' + (this.step + 1) + ' / ' + total + ' 手', f: T.sans(12, 500), c: T.ink2, g: 0.4, sp: 6 },
     { t: '·', f: T.sans(12, 400), c: T.ink2, g: 0, sp: 6 },
-    { t: rec.dur ? durText(rec.dur) : '', f: T.sans(12, 500), c: T.gold, g: 0.4 }
+    { t: rec.dur ? ('本局 ' + durText(rec.dur)) : '本局 —', f: T.sans(12, 500), c: T.gold, g: 0.4 }
   ], W * 0.5, infoBase2);
 
   /* 倍速条：八档一行，选中档实心朱边、其余描边 */
@@ -282,20 +289,59 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
     this.hits.push({ type: 'spd', i: i, x: x, y: sy, w: cwS, h: SPD_H, pk: 'sp' + i });
   }
 
-  /* 控制条：上一手 / 播放 / 下一手 */
+  /* 控制条：上一手 / 播放暂停 / 下一手，图标与文字并排 */
   const cy = sy + SPD_H + ctrlGap;
   const bw2 = (W - padX * 2 - 20) / 3;
   const labels = ['上一手', this.playing ? '暂停' : '播放', '下一手'];
   for (let i = 0; i < 3; i++) {
     const x = padX + i * (bw2 + 10);
-    UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.card);
-    UI.strokeRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, T.line, 1);
+    const isMain = i === 1;
+    UI.fillRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, isMain ? T.jade : T.card);
+    UI.strokeRoundRect(ctx, x, cy, bw2, ctrlH, ctrlH * 0.5, isMain ? T.jade : T.line, 1);
+
+    const ink = isMain ? T.jadeInk : T.ink;
     ctx.font = T.serif(13, 400);
-    ctx.fillStyle = i === 1 ? T.accent : T.ink;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(labels[i], x + bw2 * 0.5, cy + ctrlH * 0.5 + 0.5);
+    const tw = ctx.measureText(labels[i]).width;
+    const iconW = isMain ? 10 : 7;
+    const gap = 7;
+    const ix = x + bw2 * 0.5 - (tw + iconW + gap) * 0.5;
+    const my = cy + ctrlH * 0.5;
+
+    ctx.save();
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    ctx.lineWidth = 1.4;
+    if (isMain) {
+      if (this.playing) {
+        ctx.fillRect(ix, my - 6, 3, 12);
+        ctx.fillRect(ix + 5, my - 6, 3, 12);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(ix, my - 6.5);
+        ctx.lineTo(ix + 9, my);
+        ctx.lineTo(ix, my + 6.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      ctx.beginPath();
+      if (i === 0) {
+        ctx.moveTo(ix + 6, my - 5);
+        ctx.lineTo(ix, my);
+        ctx.lineTo(ix + 6, my + 5);
+      } else {
+        ctx.moveTo(ix, my - 5);
+        ctx.lineTo(ix + 6, my);
+        ctx.lineTo(ix, my + 5);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = ink;
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labels[i], ix + iconW + gap, my + 0.5);
     ctx.textBaseline = 'alphabetic';
     this.hits.push({ type: 'ctrl', id: i, x: x, y: cy, w: bw2, h: ctrlH, pk: 'r' + i });
   }
