@@ -273,15 +273,18 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
 
   const totalW = acts.length * 40 + (acts.length - 1) * 6;
   const bx0 = x + w - 15 - totalW;
+  /* 按钮与棋种名同一行（不再垂直居中），把整行宽度让给下面那行
+     胜负 / 执子 / 手数 / 境界 / 时间，避免日期压到按钮上 */
+  const py = y + 9;
   for (let i = 0; i < acts.length; i++) {
     const label = acts[i];
     const tone = label === '删除' ? 'danger' : (label === '存谱' || label === '继续' ? 'jade' : 'neutral');
     const bx = bx0 + i * 46;
     const pk = 'ar:' + this.tab + ':' + this.sub + ':' + idx + ':' + i;
-    this._pill(ctx, bx, y + (ROW_H - 24) * 0.5, 40, 24, label, tone, pk);
+    this._pill(ctx, bx, py, 40, 24, label, tone, pk);
     this.hits.push({
       type: 'act', act: label, item: item,
-      x: bx, y: y + (ROW_H - 24) * 0.5, w: 40, h: 24, pk: pk
+      x: bx, y: py, w: 40, h: 24, pk: pk
     });
   }
 
@@ -300,10 +303,9 @@ Archive.prototype._row = function (ctx, W, item, y, idx) {
     line = (VERDICT[item.res] || '—') + (sd ? ' · ' + sd : '') + ' · ' + (item.n | 0) + ' 手 · ' +
       Rank.nameOf(item.lv) + '境 · ' + when(at);
   }
-  /* 一行要放胜负、执子、手数、境界、时间；窄屏放不下时按 0.25 缩一档，
-     最低 9，宁可整行略小也不压住右侧按钮 */
+  /* 按钮已经上移，这一行可用整卡宽；极窄屏仍放不下时缩一档字号 */
   const lineX = x + 22;
-  const lineMax = bx0 - 8 - lineX;
+  const lineMax = x + w - 22 - lineX;
   let fs = 10.5;
   ctx.font = T.sans(fs, 400);
   while (fs > 9 && UI.measureSpaced(ctx, line, 0.4) > lineMax) {
