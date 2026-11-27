@@ -1,8 +1,8 @@
-/* 集成矩阵：五棋 × 双执子 × 低两档 × 五主题
-   - 可随机落子的三种（五子棋 / 黑白棋 / 围棋）真走到 4 手，校验自动存档与索引同步；
+/* 集成矩阵：五棋 × 双执子 × 五档 × 五主题
+   - 可轮询落子的三种（五子棋 / 黑白棋 / 围棋）真走子并校验自动存档与索引同步；
+     1~2 档走到 3~4 手；3~5 档每局只走 2 手（玩家 + AI 各一手），避免长考把测试拖爆；
    - 象棋 / 国象的两步选子不适合随机点，改验创建、绘制、快照往返；
-   - 高档（3~5）的长考与棋力由 check-gomoku-levels / check-go-score / check-chess-promo 覆盖，
-     这里盯的是「棋种 × 执子 × 档位 × 主题」的组合面不崩、存档不脱节。 */
+   - 长考卡顿与棋力另由 check-gomoku-levels / check-go-score / check-chess-promo 覆盖。 */
 const path = require('path');
 const { createCanvas } = require('@napi-rs/canvas');
 const ROOT = path.join(__dirname, '..');
@@ -39,7 +39,7 @@ const app = {
 const GAMES = ['gomoku', 'reversi', 'go', 'xiangqi', 'chess'];
 const CAN_TAP = { gomoku: true, reversi: true, go: true, xiangqi: false, chess: false };
 const SIDES = ['black', 'white'];
-const LVS = [1, 2];
+const LVS = [1, 2, 3, 4, 5];
 const THEMES = ['xuanzhi', 'tianqing', 'zhuqing', 'subai', 'moyu'];
 
 const cv = createCanvas(750, 1624);
@@ -109,10 +109,11 @@ async function playRandom(p, plies, maxMs, nx) {
           '快照往返一致 · ' + tag);
 
         if (CAN_TAP[gid]) {
-          /* 黑白棋合法点少，随机命中率低，目标放到 3 手即可验证存档链路 */
-          const target = gid === 'reversi' ? 3 : 4;
+          /* 1~2 档走 3~4 手；3~5 档只走 2 手，够验存档链路即可 */
+          const target = lv >= 3 ? 2 : (gid === 'reversi' ? 3 : 4);
+          const budget = lv >= 3 ? 30000 : 15000;
           const gridN = gid === 'reversi' ? 8 : (gid === 'go' ? 9 : 15);
-          const got = await playRandom(p, target, 15000, gridN);
+          const got = await playRandom(p, target, budget, gridN);
           ok(got, '随机走到 ' + target + ' 手 · ' + tag, p.engine.moves() + ' 手');
           p.saveNow();
           const rec = Saves.readAuto(uid, gid, lv, side);
