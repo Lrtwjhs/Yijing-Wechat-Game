@@ -8,7 +8,7 @@ const S = require('../core/svgpath.js');
 const XQ = require('../core/xq-side.js');
 const Persona = require('../engine/persona.js');
 
-const APP_VER = '3.3.0 Beta';
+const APP_VER = '3.3.1 Beta';
 const VER_LINE = 'Version ' + APP_VER + ' ©2026 Lrtwjhs';
 
 /* 作者印（一苇杭之）：48 坐标系线稿，只有描边 */
