@@ -94,9 +94,10 @@ us._drawStats(g, 375, 812);
 prb.detach();
 const R = us._statsRects;
 const rowN = Stats.of(uaId).games.length;
-ok(!!R && R.card.w === 330 && R.card.h === 460 - (5 - rowN) * 36, '甲案卡宽 330、高按行数收放',
+ok(!!R && R.card.w === 330 && R.card.h === 466 - (5 - rowN) * 36, '甲案卡宽 330、高按行数收放',
   R && (R.card.w + ' / ' + R.card.h + ' / 行 ' + rowN));
 ok(!!R && Math.abs(R.card.x + R.card.w * 0.5 - 187.5) < 0.6, '卡片水平居中');
+ok(!!R && Math.abs(R.card.y - (812 - R.card.h) / 2) < 0.6, '卡片竖直居中');
 const outs = Probe.outside(prb.list, 375, 812, 0, 812, 0.5);
 ok(outs.length === 0, '战绩卡文字不出界',
   outs.length ? outs.map(function (b) { return b.text; }).join('/') : prb.list.length + ' 框');

@@ -473,7 +473,7 @@ Users.prototype._drawStats = function (ctx, W, H) {
     iconTop = y + 38;
     y = iconTop + 56 + 16 + 12 + 32;
   } else {
-    ovTop = y + 16; y = ovTop + 64;
+    ovTop = y + 22; y = ovTop + 64;
     barY = y + 12; y = barY + 8;
     gsecY = y + 12; y = gsecY + 13;
     rowsTop = y + 8; y = rowsTop + list.length * 36;
@@ -588,23 +588,24 @@ Users.prototype._drawStats = function (ctx, W, H) {
       ctx.textAlign = 'left';
       ctx.font = T.kai(14, 400);
       ctx.fillStyle = T.ink;
-      UI.drawSpacedText(ctx, g.name, cx + pad, ry + 14, 1.2, 'left');
+      /* 棋种名相对右侧「文字 + 细条」整块垂直居中（块顶 5，块高 26） */
+      UI.drawSpacedText(ctx, g.name, cx + pad, ry + 23, 1.2, 'left');
 
       ctx.font = T.sans(10, 400);
       ctx.fillStyle = T.ink2;
       ctx.fillText(g.n + ' 局 · ' + g.win + ' 胜 ' + g.draw + ' 和 ' + g.lose + ' 负',
-        cx + pad + 84, ry + 14);
+        cx + pad + 84, ry + 19);
 
       ctx.textAlign = 'right';
       ctx.font = T.serif(12.5, 600);
       ctx.fillStyle = g.rate >= 50 ? T.jade : T.accent;
-      ctx.fillText(g.rate + '%', cx + cw - pad, ry + 14);
+      ctx.fillText(g.rate + '%', cx + cw - pad, ry + 19);
 
       const tw = inner - 84 - 38;
       const tx0 = cx + pad + 84;
-      UI.fillRoundRect(ctx, tx0, ry + 23, tw, 3, 1.5, T.paper);
+      UI.fillRoundRect(ctx, tx0, ry + 28, tw, 3, 1.5, T.paper);
       if (g.rate > 0) {
-        UI.fillRoundRect(ctx, tx0, ry + 23, Math.max(3, tw * g.rate / 100), 3, 1.5,
+        UI.fillRoundRect(ctx, tx0, ry + 28, Math.max(3, tw * g.rate / 100), 3, 1.5,
           g.rate >= 50 ? T.jade : T.accent);
       }
     }
