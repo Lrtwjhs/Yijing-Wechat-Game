@@ -33,7 +33,7 @@ function durText(sec) {
 
 /* 一行内分段着色：先按各自字体量宽、整行居中，再逐段画。
    parts: { t: 文本, f: 字体, c: 颜色, g: 字距, sp: 段后额外留白 } */
-function segs(ctx, parts, cx, y) {
+function segsWidth(ctx, parts) {
   let total = 0;
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
@@ -41,6 +41,10 @@ function segs(ctx, parts, cx, y) {
     ctx.font = p.f;
     total += UI.measureSpaced(ctx, p.t, p.g == null ? 1 : p.g) + (p.sp || 0);
   }
+  return total;
+}
+function segs(ctx, parts, cx, y) {
+  const total = segsWidth(ctx, parts);
   let x = cx - total * 0.5;
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
@@ -306,6 +310,10 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
      上行——胜负（胜青 / 和赭 / 负朱，都取主题现成色）+ 境界（墨）；
      下行——第 N/M 手（灰）+ 整局用时（赭）。 */
   const total = rec.steps.length;
+  /* 旧档（续弈前没有过程）只记到续点之后：手数按整局报，另标一句来源 */
+  const sb = rec.sbase | 0;
+  const showTotal = (sb > 0 && (rec.n | 0) > 0) ? (rec.n | 0) : total;
+  const showCur = this.step + 1 + (sb > 0 ? sb : 0);
   const vWord = VERDICT[rec.res] || '—';
   const vColor = rec.res === 'win' ? T.jade : (rec.res === 'draw' ? T.gold : T.accent);
   /* 执子 → 胜负 → 境界：同一字体、同一字号，只有胜负取色 */
@@ -320,11 +328,18 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
   infoParts.push({ t: '·', f: T.kai(12, 400), c: T.ink2, g: 0, sp: 7 });
   infoParts.push({ t: Rank.nameOf(rec.lv) + '境', f: T.kai(14, 500), c: T.ink, g: 0.8 });
   segs(ctx, infoParts, W * 0.5, infoTop);
-  segs(ctx, [
-    { t: '第 ' + (this.step + 1) + ' / ' + total + ' 手', f: T.serif(12, 400), c: T.ink2, g: 0.6, sp: 6 },
+  const row2 = [
+    { t: '第 ' + showCur + ' / ' + showTotal + ' 手', f: T.serif(12, 400), c: T.ink2, g: 0.6, sp: 6 },
     { t: '·', f: T.serif(12, 400), c: T.ink2, g: 0, sp: 6 },
     { t: rec.dur ? ('共 ' + durText(rec.dur)) : '共 —', f: T.serif(12, 400), c: T.gold, g: 0.6 }
-  ], W * 0.5, infoBase2);
+  ];
+  if (sb > 0) {
+    row2.push({ t: '·', f: T.serif(12, 400), c: T.ink2, g: 0, sp: 6 });
+    row2.push({ t: '旧档无过程 · 自第 ' + sb + ' 手起', f: T.serif(12, 400), c: T.ink2, g: 0.4 });
+    /* 窄屏放不下就先撤用时，保住这行标注；不另起一行，免得打乱三行基线 */
+    if (segsWidth(ctx, row2) > W - padX * 2) row2.splice(2, 2);
+  }
+  segs(ctx, row2, W * 0.5, infoBase2);
 
   /* 倍速条：八档一行，选中档实心朱边、其余描边 */
   const sy = by + bh + spdGap;

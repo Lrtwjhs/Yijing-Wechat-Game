@@ -87,12 +87,27 @@ function migrate(uid) {
 }
 
 /* 索引摘要：一格一条，列表与续弈入口都只认它 */
-function autoMeta(game, lv, side, st) {
+function autoMeta(game, lv, side, st, bytes) {
   return {
     game: game, side: side, lv: st.lv || lv,
     mv: st.mv | 0, ts: st.ts || st.t || 0,
-    hasSteps: !!(st.steps && st.steps.length)
+    hasSteps: !!(st.steps && st.steps.length),
+    bytes: bytes | 0
   };
+}
+
+/* 该账号已占字节（索引口径）：落子每手都要查配额，只读三张索引，不碰正文。
+   手动、棋谱的索引本来就带 bytes；自动索引在 autoMeta 里一并记上。 */
+function usedBytes(uid) {
+  if (!uid) return 0;
+  const ks = [manIdxKey(uid), autoIdxKey(uid), 'yj_rep_idx_' + uid];
+  let n = 0;
+  for (let i = 0; i < ks.length; i++) {
+    const a = read(ks[i]);
+    if (!Array.isArray(a)) continue;
+    for (let j = 0; j < a.length; j++) n += (a[j] && a[j].bytes) || 0;
+  }
+  return n;
 }
 
 function sideNameOf(game, side) {
@@ -113,7 +128,9 @@ function buildAutoIdx(uid) {
       for (let s = 0; s < sides.length; s++) {
         const st = read(autoKey(uid, gid, lv, sides[s].id));
         if (!st || !st.e || !(st.mv | 0)) continue;
-        idx.push(autoMeta(gid, lv, sides[s].id, st));
+        let bytes = 0;
+        try { bytes = JSON.stringify(st).length; } catch (e) { bytes = 0; }
+        idx.push(autoMeta(gid, lv, sides[s].id, st, bytes));
       }
     }
   }
@@ -133,13 +150,30 @@ function ensureAutoIdx(uid) {
   return idx;
 }
 
-/* 写一格：先正文后索引；索引没写成就把正文撤回，免得列表与实体对不上 */
-function writeAuto(uid, game, lv, side, st) {
+/* 写一格：正文与索引一起写。配额不足 / 写盘异常分别以 err.code='full' | 'io' 报出；
+   本格旧局会被覆盖，先从增量里扣掉它，免得每落一手都按「旧+新」重复计满。 */
+function writeAuto(uid, game, lv, side, st, err) {
   const key = autoKey(uid, game, lv, side);
-  if (!write(key, st)) return false;
+  let newBytes = 0;
+  try { newBytes = JSON.stringify(st).length; } catch (e) { newBytes = 0; }
+  if (uid) {
+    const old = read(key);
+    let oldBytes = 0;
+    try { oldBytes = old ? JSON.stringify(old).length : 0; } catch (e) { oldBytes = 0; }
+    /* 索引口径 + 16KB 余量（key 名、流水段等零头），本格旧局会被覆盖，先扣掉 */
+    const add = Math.max(0, newBytes - oldBytes) + 128 + 16 * 1024;
+    if (usedBytes(uid) + add > Budget.PER_USER) {
+      if (err) err.code = 'full';
+      return false;
+    }
+  }
+  if (!write(key, st)) {
+    if (err) err.code = 'io';
+    return false;
+  }
   if (!uid) return true;                 /* 访客不建索引 */
   const idx = ensureAutoIdx(uid);
-  const meta = autoMeta(game, lv, side, st);
+  const meta = autoMeta(game, lv, side, st, newBytes);
   const out = [];
   let hit = false;
   for (let i = 0; i < idx.length; i++) {
@@ -154,6 +188,7 @@ function writeAuto(uid, game, lv, side, st) {
   if (!hit) out.unshift(meta);
   if (!write(autoIdxKey(uid), out)) {
     drop(key);
+    if (err) err.code = 'io';
     return false;
   }
   return true;

@@ -469,6 +469,7 @@ Play.prototype._writeSave = function () {
   try {
     let uid = '';
     try { uid = Store.active() || ''; } catch (e) { uid = ''; }
+    const err = {};
     const ok = Saves.writeAuto(uid, this.gameId, this.levelN, this.side, {
       e: this.engine.snapshot(),
       lv: this.levelN,
@@ -479,8 +480,9 @@ Play.prototype._writeSave = function () {
       ts: Date.now(),          /* 落档时刻，与 t 语义不同，别混 */
       sbase: this.stepBase | 0,
       steps: this.steps.slice()
-    });
-    this._saveIO = !ok;
+    }, err);
+    /* 配额不足与写盘异常都开「存储已满」，但收尾提示要分得清 */
+    this._saveIO = !ok && err.code === 'io';
     return ok;
   } catch (e) {
     this._saveIO = true;

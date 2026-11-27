@@ -240,6 +240,26 @@ ok(!!vB && !!vR && vB.c !== vR.c, '胜负与境界颜色不同', vB && (vB.c + '
 ok(!!vB && vB.c === String(T.jade), '胜用主题青绿', vB && vB.c);
 ok(!!vS && !!vT && vS.c !== vT.c, '手数与用时颜色不同', vS && (vS.c + ' / ' + vT.c));
 
+/* 旧档（续弈前无过程）：总手数按整局报，另标一句来源；窄屏放不下先撤用时 */
+rv.rec.sbase = 30;
+rv.rec.n = 100;
+spy.length = 0;
+rv.draw(spyCtx, 375, 812, 44, 34);
+const oldTxt = spy.map(function (b) { return b.t; }).join('');
+ok(oldTxt.indexOf('旧') >= 0 && oldTxt.indexOf('自') >= 0, '旧档复盘标「旧档无过程 · 自第 N 手起」');
+const oldY = lastOf('旧');
+ok(!!oldY && !!vS && Math.abs(oldY.y - vS.y) < 1, '标注与手数同一行，不另起一行',
+  oldY ? (oldY.y + ' / ' + vS.y) : '未找到标注');
+const narrowCtx = createCanvas(640, 1624).getContext('2d');
+narrowCtx.setTransform(2, 0, 0, 2, 0, 0);
+const np = Probe.attach(narrowCtx, { dpr: 2 });
+rv.draw(narrowCtx, 320, 812, 44, 34);
+np.detach();
+const nOut = Probe.outside(np.list, 320, 812, 0, 812, 0.5);
+ok(nOut.length === 0, '320 宽也不出界', nOut.map(function (b) { return b.text; }).join('/'));
+delete rv.rec.sbase;
+rv.rec.n = savedRec.n;
+
 /* 负要朱红：改成负局再画一次，只验这一段的取色 */
 rv.rec.res = 'lose';
 spy.length = 0;

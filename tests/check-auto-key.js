@@ -79,5 +79,19 @@ Saves.writeAuto('', 'gomoku', 1, 'black', { e: { bd: '0' }, mv: 1, ts: 1 });
 ok(!!store['yj_auto_v3_guest|gomoku|1|black'], '访客正文照写');
 ok(!store['yj_auto_idx_guest'], '访客不建索引');
 
+/* ---- 八、配额不足：报 full，不落正文也不碰索引 ----
+   配额按索引口径（bytes）快查，这里用一条 3.1MB 的手动索引项把额度吃满 */
+const uid2 = 'a2';
+const AK2 = function (g, lv, side) { return Saves.autoKey(uid2, g, lv, side); };
+store['yj_man_idx_' + uid2] = [{
+  id: 'm1', game: 'gomoku', side: 'black', lv: 1, mv: 1, ts: 1,
+  bytes: 3100 * 1024, hasSteps: true
+}];
+const err = {};
+const w = Saves.writeAuto(uid2, 'gomoku', 1, 'black', { e: { bd: '0' }, mv: 3, ts: 1 }, err);
+ok(w === false && err.code === 'full', '配额不足报 full', err.code);
+ok(!store[AK2('gomoku', 1, 'black')], '空间不足不落正文');
+ok(!store['yj_auto_idx_' + uid2], '空间不足不建索引');
+
 console.log('结果: ' + pass + ' 通过, ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);
