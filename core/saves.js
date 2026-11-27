@@ -52,11 +52,13 @@ function flagOn(key) {
   } catch (e) { return false; }
 }
 
-/* 旧键迁移：只在首次读取该账号时跑一次 */
+/* 旧键迁移：只在首次读取该账号时跑一次。
+   写新格失败就保留旧键、不落标记，下次再试 —— 迁移绝不能把旧档丢掉。 */
 function migrate(uid) {
   if (!uid) return;
   const flag = MIGRATED_KEY + '|' + uid;
   if (flagOn(flag)) return;
+  let bad = false;
   for (let i = 0; i < MOD.META.length; i++) {
     const gid = MOD.META[i].id;
     const sides = MOD.sides(gid);
@@ -68,7 +70,8 @@ function migrate(uid) {
         const st = read(old);
         if (st && st.e && (st.mv | 0)) {
           const dst = autoKey(uid, gid, lv, sid);
-          if (!read(dst)) write(dst, st);
+          const ok = !!read(dst) || write(dst, st);
+          if (!ok) { bad = true; continue; }
         }
         drop(old);
       }
@@ -78,18 +81,20 @@ function migrate(uid) {
       if (st2 && st2.e) {
         const lv = Math.max(1, Math.min(LV_MAX, st2.lv || 3));
         const dst = autoKey(uid, gid, lv, sid);
-        if (!read(dst)) write(dst, st2);
+        const ok = !!read(dst) || write(dst, st2);
+        if (!ok) { bad = true; continue; }
       }
       drop(v2);
     }
   }
-  write(flag, 1);
+  if (!bad) write(flag, 1);
 }
 
-/* 索引摘要：一格一条，列表与续弈入口都只认它 */
+/* 索引摘要：一格一条，列表与续弈入口都只认它。
+   lv 必须记「格位」的档位，不能记快照自带的 lv —— 续弈是按格位回查 key 的。 */
 function autoMeta(game, lv, side, st, bytes) {
   return {
-    game: game, side: side, lv: st.lv || lv,
+    game: game, side: side, lv: lv | 0,
     mv: st.mv | 0, ts: st.ts || st.t || 0,
     hasSteps: !!(st.steps && st.steps.length),
     bytes: bytes | 0
@@ -97,7 +102,8 @@ function autoMeta(game, lv, side, st, bytes) {
 }
 
 /* 该账号已占字节（索引口径）：落子每手都要查配额，只读三张索引，不碰正文。
-   手动、棋谱的索引本来就带 bytes；自动索引在 autoMeta 里一并记上。 */
+   手动、棋谱的索引本来就带 bytes；自动索引在 autoMeta 里一并记上。
+   索引自身的体积也算进去，否则每手都少算三五十 KB。 */
 function usedBytes(uid) {
   if (!uid) return 0;
   const ks = [manIdxKey(uid), autoIdxKey(uid), 'yj_rep_idx_' + uid];
@@ -106,6 +112,7 @@ function usedBytes(uid) {
     const a = read(ks[i]);
     if (!Array.isArray(a)) continue;
     for (let j = 0; j < a.length; j++) n += (a[j] && a[j].bytes) || 0;
+    try { n += JSON.stringify(a).length; } catch (e) {}
   }
   return n;
 }
@@ -156,23 +163,25 @@ function writeAuto(uid, game, lv, side, st, err) {
   const key = autoKey(uid, game, lv, side);
   let newBytes = 0;
   try { newBytes = JSON.stringify(st).length; } catch (e) { newBytes = 0; }
-  if (uid) {
-    const old = read(key);
-    let oldBytes = 0;
-    try { oldBytes = old ? JSON.stringify(old).length : 0; } catch (e) { oldBytes = 0; }
-    /* 索引口径 + 16KB 余量（key 名、流水段等零头），本格旧局会被覆盖，先扣掉 */
-    const add = Math.max(0, newBytes - oldBytes) + 128 + 16 * 1024;
-    if (usedBytes(uid) + add > Budget.PER_USER) {
-      if (err) err.code = 'full';
-      return false;
-    }
+  if (!uid) {
+    if (!write(key, st)) { if (err) err.code = 'io'; return false; }
+    return true;                         /* 访客不建索引 */
+  }
+  /* 先补齐索引（首次升级会扫一遍），配额才按最新索引口径算 */
+  const idx = ensureAutoIdx(uid);
+  const old = read(key);
+  let oldBytes = 0;
+  try { oldBytes = old ? JSON.stringify(old).length : 0; } catch (e) { oldBytes = 0; }
+  /* 索引口径 + 32KB 余量（流水段、key 名与迁移零头）；本格旧局会被覆盖，先扣掉 */
+  const add = Math.max(0, newBytes - oldBytes) + 128 + 32 * 1024;
+  if (usedBytes(uid) + add > Budget.PER_USER) {
+    if (err) err.code = 'full';
+    return false;
   }
   if (!write(key, st)) {
     if (err) err.code = 'io';
     return false;
   }
-  if (!uid) return true;                 /* 访客不建索引 */
-  const idx = ensureAutoIdx(uid);
   const meta = autoMeta(game, lv, side, st, newBytes);
   const out = [];
   let hit = false;
@@ -187,7 +196,8 @@ function writeAuto(uid, game, lv, side, st, err) {
   }
   if (!hit) out.unshift(meta);
   if (!write(autoIdxKey(uid), out)) {
-    drop(key);
+    /* 索引没写成：撤掉「已补索引」标记，下次按实体重建，别把这局正文删掉 */
+    drop(AUTO_INDEX_MIG + '|' + uid);
     if (err) err.code = 'io';
     return false;
   }
@@ -231,7 +241,8 @@ function clearAuto(uid, game, lv, side) {
 function manIdxKey(uid) { return MAN_INDEX + keyOf(uid); }
 function manItemKey(uid, id) { return MAN_ITEM + keyOf(uid) + '_' + id; }
 
-/* 旧结构（yj_man_v2_<uid> 一个大数组）拆成一册一 key，只在首次读到时跑一次 */
+/* 旧结构（yj_man_v2_<uid> 一个大数组）拆成一册一 key，只在首次读到时跑一次。
+   任一册写失败就保留旧数组、不落标记，下次重试（已写成的册按 key 跳过）。 */
 function migrateManual(uid) {
   if (!uid) return;
   const flag = MAN_MIGRATED + '|' + uid;
@@ -239,10 +250,12 @@ function migrateManual(uid) {
   const arr = read(MANUAL_KEY + uid);
   if (Array.isArray(arr) && arr.length) {
     const idx = [];
+    let bad = false;
     for (let i = 0; i < arr.length && idx.length < MAX_MANUAL; i++) {
       const rec = arr[i];
       if (!rec || !rec.id || !rec.snap) continue;
-      write(manItemKey(uid, rec.id), rec);
+      const ik = manItemKey(uid, rec.id);
+      if (!read(ik) && !write(ik, rec)) { bad = true; continue; }
       idx.push({
         id: rec.id, game: rec.game, side: rec.side, lv: rec.lv,
         mv: rec.mv | 0, ts: rec.ts || 0,
@@ -250,7 +263,8 @@ function migrateManual(uid) {
         hasSteps: !!(rec.steps && rec.steps.length)
       });
     }
-    write(manIdxKey(uid), idx);
+    if (bad) return;                     /* 旧数组留着，下回再来 */
+    if (!write(manIdxKey(uid), idx)) return;   /* 索引没写成：同样留旧数组 */
     drop(MANUAL_KEY + uid);
   }
   write(flag, 1);

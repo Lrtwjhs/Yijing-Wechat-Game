@@ -310,9 +310,10 @@ Review.prototype._drawOne = function (ctx, W, H, safeTop, safeBottom) {
      上行——胜负（胜青 / 和赭 / 负朱，都取主题现成色）+ 境界（墨）；
      下行——第 N/M 手（灰）+ 整局用时（赭）。 */
   const total = rec.steps.length;
-  /* 旧档（续弈前没有过程）只记到续点之后：手数按整局报，另标一句来源 */
+  /* 旧档（续弈前没有过程）只记到续点之后：手数把续点补回去，另标一句来源。
+     口径与常局一致 —— 按「局面数」报，避免末手显示成 n+1 / n。 */
   const sb = rec.sbase | 0;
-  const showTotal = (sb > 0 && (rec.n | 0) > 0) ? (rec.n | 0) : total;
+  const showTotal = total + (sb > 0 ? sb : 0);
   const showCur = this.step + 1 + (sb > 0 ? sb : 0);
   const vWord = VERDICT[rec.res] || '—';
   const vColor = rec.res === 'win' ? T.jade : (rec.res === 'draw' ? T.gold : T.accent);

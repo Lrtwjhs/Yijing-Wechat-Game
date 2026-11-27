@@ -811,7 +811,7 @@ Users.prototype._confirmDelete = function (uid) {
 };
 
 Users.prototype.onDrag = function (dy) {
-  if (this.form || this.confirm.on()) return;
+  if (this.form || this.stats || this.confirm.on()) return;
   this.scroll = UI.clamp(this.scroll - dy, 0, this.L ? this.L.maxScroll : 0);
   this.app.invalidate();
 };

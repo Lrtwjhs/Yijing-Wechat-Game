@@ -77,7 +77,12 @@ const us = new Users(app, 'gomoku');
 us.draw(createCanvas(750, 1624).getContext('2d'), 375, 812, 0, 0);
 const av = us.hits.filter(function (h) { return h.type === 'stats'; })[0];
 ok(!!av && av.w === 44 && av.h === 44, '首字块热区 44×44', av && (av.w + 'x' + av.h));
-if (av) us.onTap(av.x + av.w * 0.5, av.y + av.h * 0.5);
+if (av) {
+  const pa = us.pressAt(av.x + 10, av.y + 10);
+  ok(!!pa && pa.pk === 'ava' + uaId, '按下命中首字块，能亮柔光', pa && pa.pk);
+  us.onTap(av.x + av.w * 0.5, av.y + av.h * 0.5);
+}
+ok(us.pressAt(10, 10) === null, '弹窗打开后底层不响应按下');
 ok(!!us.stats && us.stats.uid === uaId, '点头像打开战绩统计', us.stats && us.stats.uid);
 
 const cv = createCanvas(750, 1624);
@@ -120,6 +125,9 @@ us._drawStats(gn, 320, 812);
 pn.detach();
 ok(us._statsRects.card.w === 276, '320 宽卡片收到 276', us._statsRects.card.w);
 ok(Probe.outside(pn.list, 320, 812, 0, 812, 0.5).length === 0, '320 宽也不出界');
+const ovn = Probe.overlaps(pn.list, 0.5);
+ok(ovn.length === 0, '320 宽也不叠字',
+  ovn.map(function (o) { return o.a.text + '×' + o.b.text; }).join(' / '));
 us.stats = null;
 
 /* ---- 五、空态：只画图标与「尚无战绩」 ---- */

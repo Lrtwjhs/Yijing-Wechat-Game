@@ -91,7 +91,45 @@ const err = {};
 const w = Saves.writeAuto(uid2, 'gomoku', 1, 'black', { e: { bd: '0' }, mv: 3, ts: 1 }, err);
 ok(w === false && err.code === 'full', '配额不足报 full', err.code);
 ok(!store[AK2('gomoku', 1, 'black')], '空间不足不落正文');
-ok(!store['yj_auto_idx_' + uid2], '空间不足不建索引');
+const idx2 = store['yj_auto_idx_' + uid2];
+ok(!idx2 || idx2.length === 0, '空间不足不新增索引条目', idx2 && idx2.length);
+
+/* ---- 九、v1 旧格档位与格位不一致时，索引记格位，续弈按格位回查 ---- */
+const uid3 = 'a3';
+store['yj_save_v1_' + uid3 + '|gomoku|4|black'] = { e: { bd: '0' }, lv: 2, mv: 6, ts: 5 };
+const l3 = Saves.listAuto(uid3);
+ok(l3.length === 1 && l3[0].lv === 4, '索引记格位 4，不记快照里的 2', l3[0] && l3[0].lv);
+ok(!!Saves.readAuto(uid3, 'gomoku', 4, 'black'), '按格位能取回正文');
+
+/* ---- 十、迁移写失败：旧键与旧数组都保留，不落标记，下次重试 ---- */
+const uid4 = 'a4';
+store['yj_save_v1_' + uid4 + '|gomoku|1|black'] = { e: { bd: '0' }, lv: 1, mv: 3, ts: 1 };
+const realSet = wx.setStorageSync;
+wx.setStorageSync = function (k, v) {
+  if (k.indexOf('yj_auto_v3_' + uid4 + '|') === 0) throw new Error('io');
+  realSet(k, v);
+};
+Saves.listAuto(uid4);
+wx.setStorageSync = realSet;
+ok(!!store['yj_save_v1_' + uid4 + '|gomoku|1|black'], '自动档迁移失败保留旧键');
+ok(!store['yj_save_mig_v3|' + uid4], '自动档迁移失败不落标记');
+
+const uid5 = 'a5';
+store['yj_man_v2_' + uid5] = [{
+  id: 'm1', game: 'gomoku', side: 'black', lv: 1, mv: 2, ts: 1,
+  snap: { e: { bd: '0' }, mv: 2 }
+}];
+const realSet2 = wx.setStorageSync;
+wx.setStorageSync = function (k, v) {
+  if (k === 'yj_man_idx_' + uid5) throw new Error('io');
+  realSet2(k, v);
+};
+Saves.listManual(uid5);
+wx.setStorageSync = realSet2;
+ok(Array.isArray(store['yj_man_v2_' + uid5]), '手动档迁移失败保留旧数组');
+ok(!store['yj_man_mig_v3|' + uid5], '手动档迁移失败不落标记');
+const lm = Saves.listManual(uid5);
+ok(lm.length === 1 && !store['yj_man_v2_' + uid5], '写入恢复后重试迁移成功', lm.length);
 
 console.log('结果: ' + pass + ' 通过, ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

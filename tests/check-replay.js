@@ -250,6 +250,15 @@ ok(oldTxt.indexOf('旧') >= 0 && oldTxt.indexOf('自') >= 0, '旧档复盘标「
 const oldY = lastOf('旧');
 ok(!!oldY && !!vS && Math.abs(oldY.y - vS.y) < 1, '标注与手数同一行，不另起一行',
   oldY ? (oldY.y + ' / ' + vS.y) : '未找到标注');
+/* 末手数字要等于总手数（旧档把续点补回去，不能出现 n+1 / n） */
+const wantPos = rv.rec.steps.length + 30;
+rv.step = rv.rec.steps.length - 1;
+spy.length = 0;
+rv.draw(spyCtx, 375, 812, 44, 34);
+const lastTxt = spy.map(function (b) { return b.t; }).join('');
+ok(lastTxt.indexOf(wantPos + ' / ' + wantPos) >= 0, '旧档末手与总手数一致',
+  wantPos + ' / ' + wantPos);
+rv.step = 0;
 const narrowCtx = createCanvas(640, 1624).getContext('2d');
 narrowCtx.setTransform(2, 0, 0, 2, 0, 0);
 const np = Probe.attach(narrowCtx, { dpr: 2 });
