@@ -10,6 +10,7 @@ const Sound = require('../core/sound.js');
 const Persona = require('../engine/persona.js');
 const Confirm = require('../core/confirm.js');
 const Weave = require('../core/weave.js');
+const Stats = require('../core/stats.js');
 
 const PADX = 18;
 const ROW_H = 89;
@@ -23,6 +24,21 @@ const GAME_NAMES = {
   chess: { name: '国际象棋', en: 'CHESS' }
 };
 
+function inRect(x, y, r) {
+  return !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+
+function roundPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
 function Users(app, gameId) {
   this.app = app;
   this.gameId = gameId;
@@ -33,13 +49,15 @@ function Users(app, gameId) {
   this.form = null;          /* { mode:'create'|'edit', uid, value, err } */
   this.kbH = 0;              /* 软键盘高度：起键盘时把浮层顶到键盘上方 */
   this.confirm = new Confirm();   /* 删除 / 改名的二次确认，与对局页同一形制 */
+  this.stats = null;          /* 战绩统计弹窗：{ uid } */
+  this._statsRects = null;    /* 战绩卡与「确定」的命中区 */
   this.ovBorn = 0;           /* 浮层入场动效起点：遮罩淡入 + 卡片上浮 */
   this._kbBound = false;
 }
 
 /* 入场未结束时保持逐帧重绘（多算一行给「新增账号」） */
 Users.prototype.animating = function () {
-  if ((this.form || this.confirm.on()) && Date.now() < this.ovBorn + 240) return true;
+  if ((this.form || this.stats || this.confirm.on()) && Date.now() < this.ovBorn + 240) return true;
   return UI.rising(this.born, Store.list().length + 2);
 };
 
@@ -157,7 +175,15 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
 
   ctx.restore();
 
-  if (this.form || this.confirm.on()) {
+  if (this.stats) {
+    if (!this.ovBorn) this.ovBorn = Date.now();
+    const a = this._ovT();
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(0, (1 - a) * 10);
+    this._drawStats(ctx, W, H);
+    ctx.restore();
+  } else if (this.form || this.confirm.on()) {
     if (!this.ovBorn) this.ovBorn = Date.now();   /* 浮层入场起点，收起即清零 */
     const a = this._ovT();
     if (this.form) {
@@ -271,10 +297,19 @@ Users.prototype._row = function (ctx, W, r) {
       ctx.textBaseline = 'alphabetic';
       this.hits.push({ type: 'archive', x: rx, y: y, w: rw2, h: h, uid: r.user.id, pk: 'ar' + r.user.id });
 
-      /* 首字块：36×36，accent-soft 底 + accent-line 边 + 朱红首字 */
+      /* 首字块：36×36，accent-soft 底 + accent-line 边 + 朱红首字；
+         按下时先垫一圈柔光（同设计稿），热区另扩到 44×44 */
       const bx = x + w - 20 - 36;
-      UI.fillRoundRect(ctx, bx, y + (h - 36) * 0.5, 36, 36, 12, T.accentSoft);
-      UI.strokeRoundRect(ctx, bx, y + (h - 36) * 0.5, 36, 36, 12, T.accentLine, 1);
+      const ay = y + (h - 36) * 0.5;
+      const pa = UI.press.amt('ava' + r.user.id);
+      if (pa > 0) {
+        ctx.save();
+        ctx.globalAlpha *= pa * 0.6;
+        UI.strokeRoundRect(ctx, bx - 1.5, ay - 1.5, 39, 39, 13.5, T.accentGlow, 3);
+        ctx.restore();
+      }
+      UI.fillRoundRect(ctx, bx, ay, 36, 36, 12, T.accentSoft);
+      UI.strokeRoundRect(ctx, bx, ay, 36, 36, 12, T.accentLine, 1);
       ctx.font = T.kai(16, 700);
       ctx.fillStyle = T.accent;
       ctx.textAlign = 'center';
@@ -282,6 +317,11 @@ Users.prototype._row = function (ctx, W, r) {
       ctx.fillText((Array.from(r.user.name)[0] || '·'), bx + 18, y + h * 0.5 + 0.5);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
+      /* 战绩入口：先登记，抢在整行「acct」命中之前 */
+      this.hits.push({
+        type: 'stats', x: bx - 4, y: y + (h - 44) * 0.5, w: 44, h: 44,
+        uid: r.user.id, pk: 'ava' + r.user.id
+      });
     }
 
     this.hits.push({ type: 'acct', x: x, y: y, w: w, h: h, uid: r.user.id });
@@ -409,6 +449,183 @@ Users.prototype.submitForm = function () {
   this.app.invalidate();
 };
 
+/* ---------- 战绩统计（甲案：形势卡同构） ---------- */
+/* 卡片几何随行数收放：五行 460，少一行减 36；空态固定 301。
+   数据只读 Hist 最近 100 条，见 core/stats.js。 */
+Users.prototype._drawStats = function (ctx, W, H) {
+  const uid = this.stats.uid;
+  const u = Store.find(uid);
+  const name = (u && u.name) || '棋手';
+  const st = Stats.of(uid);
+  const list = st.games.slice(0, 5);
+  const empty = !st.n;
+
+  const cw = Math.min(W - 44, 330);
+  const inner = cw - 44;
+  const pad = 22;
+
+  /* 先算竖向游标，再定卡片高 */
+  let y = 24;
+  const titleTop = y; y += 24;
+  const subTop = y + 8; y = subTop + 15;
+  let ovTop = 0, barY = 0, gsecY = 0, rowsTop = 0, iconTop = 0;
+  if (empty) {
+    iconTop = y + 38;
+    y = iconTop + 56 + 16 + 12 + 32;
+  } else {
+    ovTop = y + 16; y = ovTop + 64;
+    barY = y + 12; y = barY + 8;
+    gsecY = y + 12; y = gsecY + 13;
+    rowsTop = y + 8; y = rowsTop + list.length * 36;
+  }
+  const okTop = y + 16;
+  const ch = okTop + 42 + 18;
+  const cx = (W - cw) * 0.5;
+  const cy = Math.max(56, (H - ch) * 0.5);
+
+  /* 遮罩 + 卡片 */
+  ctx.fillStyle = 'rgba(43,41,36,.36)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.shadowColor = 'rgba(36,32,26,.24)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 14;
+  UI.fillRoundRect(ctx, cx, cy, cw, ch, 22, T.card);
+  ctx.restore();
+
+  /* 标题 / 副题 */
+  ctx.textAlign = 'center';
+  ctx.font = T.serif(19, 700);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, '战 绩 统 计', cx + cw * 0.5, cy + P.baseline(titleTop, 19), 5, 'center');
+  ctx.font = T.sans(11.5, 400);
+  ctx.fillStyle = T.ink2;
+  UI.drawSpacedText(ctx, name + ' · 最近 100 局', cx + cw * 0.5, cy + P.baseline(subTop, 11.5), 1.5, 'center');
+
+  if (empty) {
+    /* 空态：素圈 + 弈（与存档页同款），下面只留一句 */
+    const icx = cx + cw * 0.5;
+    const icy = cy + iconTop + 28;
+    ctx.strokeStyle = T.line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(icx, icy, 27, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = T.goldLine;
+    ctx.beginPath();
+    ctx.arc(icx, icy, 21, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.font = T.kai(18, 400);
+    ctx.fillStyle = T.gold;
+    ctx.fillText('弈', icx, icy + 6.5);
+    ctx.font = T.serif(12, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, '尚无战绩', icx, cy + iconTop + 56 + 16 + 12, 2, 'center');
+  } else {
+    /* 总览：左大胜率，右胜/和/负 */
+    ctx.textAlign = 'left';
+    ctx.font = T.sans(10.5, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, '胜 率', cx + pad, cy + ovTop + 10, 3, 'left');
+
+    const big = st.rate + '';
+    ctx.font = T.serif(46, 700);
+    const bw = UI.measureSpaced(ctx, big, 1);
+    ctx.fillStyle = T.jade;
+    UI.drawSpacedText(ctx, big, cx + pad, cy + ovTop + 58, 1, 'left');
+    ctx.font = T.serif(15, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, '%', cx + pad + bw + 4, cy + ovTop + 58, 0, 'left');
+
+    const cols = [
+      { n: st.win, t: '胜', c: T.jade },
+      { n: st.draw, t: '和', c: T.gold },
+      { n: st.lose, t: '负', c: T.accent }
+    ];
+    const cw3 = 40, gap3 = 16;
+    let tx = cx + cw - pad - (cw3 * 3 + gap3 * 2);
+    for (let i = 0; i < cols.length; i++) {
+      const cxm = tx + cw3 * 0.5;
+      ctx.textAlign = 'center';
+      ctx.font = T.serif(20, 600);
+      ctx.fillStyle = cols[i].c;
+      ctx.fillText(String(cols[i].n), cxm, cy + ovTop + 40);
+      ctx.font = T.sans(10.5, 400);
+      ctx.fillStyle = T.ink2;
+      UI.drawSpacedText(ctx, cols[i].t, cxm, cy + ovTop + 58, 1, 'center');
+      tx += cw3 + gap3;
+    }
+
+    /* 三段总条 */
+    const bx = cx + pad;
+    roundPath(ctx, bx, cy + barY, inner, 8, 4);
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = T.paper;
+    ctx.fillRect(bx, cy + barY, inner, 8);
+    const w1 = inner * st.win / st.n;
+    const w2 = inner * st.draw / st.n;
+    ctx.fillStyle = T.jade;
+    ctx.fillRect(bx, cy + barY, w1, 8);
+    ctx.fillStyle = T.gold;
+    ctx.fillRect(bx + w1, cy + barY, w2, 8);
+    ctx.fillStyle = T.accent;
+    ctx.fillRect(bx + w1 + w2, cy + barY, inner - w1 - w2, 8);
+    ctx.restore();
+
+    /* 分棋种小标 + 五行 */
+    ctx.textAlign = 'center';
+    ctx.font = T.serif(10.5, 400);
+    ctx.fillStyle = T.ink2;
+    UI.drawSpacedText(ctx, '各 棋 种 · 胜 率', cx + cw * 0.5, cy + gsecY + 10, 3, 'center');
+
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i];
+      const ry = cy + rowsTop + i * 36;
+      ctx.textAlign = 'left';
+      ctx.font = T.kai(14, 400);
+      ctx.fillStyle = T.ink;
+      UI.drawSpacedText(ctx, g.name, cx + pad, ry + 14, 1.2, 'left');
+
+      ctx.font = T.sans(10, 400);
+      ctx.fillStyle = T.ink2;
+      ctx.fillText(g.n + ' 局 · ' + g.win + ' 胜 ' + g.draw + ' 和 ' + g.lose + ' 负',
+        cx + pad + 84, ry + 14);
+
+      ctx.textAlign = 'right';
+      ctx.font = T.serif(12.5, 600);
+      ctx.fillStyle = g.rate >= 50 ? T.jade : T.accent;
+      ctx.fillText(g.rate + '%', cx + cw - pad, ry + 14);
+
+      const tw = inner - 84 - 38;
+      const tx0 = cx + pad + 84;
+      UI.fillRoundRect(ctx, tx0, ry + 23, tw, 3, 1.5, T.paper);
+      if (g.rate > 0) {
+        UI.fillRoundRect(ctx, tx0, ry + 23, Math.max(3, tw * g.rate / 100), 3, 1.5,
+          g.rate >= 50 ? T.jade : T.accent);
+      }
+    }
+  }
+
+  /* 确定 */
+  const okx = cx + pad, oky = cy + okTop;
+  UI.fillRoundRect(ctx, okx, oky, inner, 42, 13, T.paper);
+  UI.strokeRoundRect(ctx, okx, oky, inner, 42, 13, T.line, 1);
+  ctx.textAlign = 'center';
+  ctx.font = T.serif(14, 400);
+  ctx.fillStyle = T.ink;
+  UI.drawSpacedText(ctx, '确 定', cx + cw * 0.5, oky + 26, 6, 'center');
+  ctx.textAlign = 'left';
+
+  this._statsRects = {
+    card: { x: cx, y: cy, w: cw, h: ch },
+    ok: { x: okx, y: oky, w: inner, h: 42 }
+  };
+};
+
 Users.prototype._drawForm = function (ctx, W, H, a) {
   const f = this.form;
   const k = (a == null) ? 1 : a;
@@ -486,13 +703,24 @@ Users.prototype._drawForm = function (ctx, W, H, a) {
 };
 
 /* ---------- 交互 ---------- */
-/* 按下命中：浮层（立名 / 二次确认）打开时底层不响应，与 onTap 同序 */
+/* 按下命中：浮层（立名 / 二次确认 / 战绩统计）打开时底层不响应，与 onTap 同序 */
 Users.prototype.pressAt = function (x, y) {
-  if (this.form || this.confirm.on()) return null;
+  if (this.form || this.stats || this.confirm.on()) return null;
   return UI.press.pick(this.hits, x, y, this.scroll || 0);
 };
 
 Users.prototype.onTap = function (x, y) {
+  /* 战绩统计：点「确定」或卡外收起 */
+  if (this.stats) {
+    const R = this._statsRects;
+    if (!R || inRect(x, y, R.ok) || !inRect(x, y, R.card)) {
+      this.stats = null;
+      this.ovBorn = 0;
+    }
+    this.app.invalidate();
+    return;
+  }
+
   /* 二次确认压在最上层，先吃掉点击 */
   if (this.confirm.on()) {
     this.confirm.tap(x, y);
@@ -545,6 +773,13 @@ Users.prototype.onTap = function (x, y) {
       if (this.managing) return;
       Store.setActive('');
       this.app.openLevels(this.gameId);
+      return;
+    }
+    if (h.type === 'stats') {
+      if (this.managing) return;
+      this.stats = { uid: h.uid };
+      this.ovBorn = Date.now();
+      this.app.invalidate();
       return;
     }
     if (h.type === 'acct') {
