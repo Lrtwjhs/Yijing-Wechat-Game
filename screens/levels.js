@@ -109,11 +109,16 @@ Levels.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     ctx.restore();
   }
 
-  /* ---- 页脚：钉在屏底，不随列表滚 ---- */
+  /* ---- 页脚：正常屏钉在屏底，不随列表滚；矮屏会压住档位时改为随列表滚 ---- */
   ctx.restore();
 
   ctx.save();
-  ctx.translate(0, Math.min(0, H - L.contentH) - 3);
+  /* 落款：装得下就钉在屏底；若钉住会压到最后几档（矮屏），则随列表一起滚动 */
+  const pinShift = Math.min(0, H - L.contentH) - 3;
+  const lastRow = L.rows.length ? L.rows[L.rows.length - 1] : null;
+  const lastBottom = lastRow ? lastRow.y + lastRow.h : 0;
+  const cover = L.foot.lineTop + pinShift < lastBottom + 8;
+  ctx.translate(0, cover ? -this.scroll : pinShift);
   P.foot(ctx, W, L.foot.lineTop, {
     poem: '棋 境 无 涯 · 拾 级 而 上',
     sealTop: L.foot.sealTop, verY: L.foot.verTop

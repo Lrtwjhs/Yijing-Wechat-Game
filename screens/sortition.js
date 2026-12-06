@@ -22,6 +22,7 @@ function Sortition(app, gameId, levelN) {
   this.app = app;
   this.gameId = gameId;
   this.levelN = levelN | 0 || 3;
+  this.scroll = 0;
   this.hits = [];
   this.confirm = new Confirm();
   this.born = Date.now();      /* 入场动效起点：两方行逐个错峰浮起 */
@@ -57,6 +58,9 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   this.L = L;
   this.hits = [];
 
+  if (this.scroll > L.maxScroll) this.scroll = L.maxScroll;
+  if (this.scroll < 0) this.scroll = 0;
+
   ctx.fillStyle = T.paper;
   ctx.fillRect(0, 0, W, H);
   Weave.draw(ctx, W, H, T.id);
@@ -67,11 +71,18 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     pill: LEVEL_NAMES[this.levelN - 1] + '境',
     btns: [{ type: 'persona', on: Persona.isOn() }, { type: 'snd', off: Sound.isMuted() }]
   });
-  this.hits.push({ type: 'back', x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
+  this.hits.push({ type: 'back', fixed: true, x: hd.backRect.x, y: hd.backRect.y, w: hd.backRect.w, h: hd.backRect.h, pk: 'back' });
   for (let i = 0; i < hd.btns.length; i++) {
     const b2 = hd.btns[i];
-    this.hits.push({ type: b2.type, x: b2.x, y: b2.y, w: b2.w, h: b2.h, pk: b2.pk });
+    this.hits.push({ type: b2.type, fixed: true, x: b2.x, y: b2.y, w: b2.w, h: b2.h, pk: b2.pk });
   }
+
+  /* 矮屏内容超一屏：整块随滚动上移，裁剪到页头以下，免得压到固定页头 */
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, L.headBottom, W, H - L.headBottom);
+  ctx.clip();
+  ctx.translate(0, -this.scroll);
 
   /* ---- hero ---- */
   const qy = L.headBottom + 24;
@@ -110,6 +121,8 @@ Sortition.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
     poem: '棋 分 二 色 · 各 据 一 方',
     sealTop: L.foot.sealTop, verY: L.foot.verTop
   });
+
+  ctx.restore();
 
   this.confirm.draw(ctx, W, H);
 };
@@ -164,9 +177,11 @@ Sortition.prototype.pressAt = function (x, y) {
 Sortition.prototype.onTap = function (x, y) {
   /* 确认浮层压在最上层，先吃这一层 */
   if (this.confirm.on()) { this.confirm.tap(x, y); this.app.invalidate(); return; }
+  const sy = y + this.scroll;
   for (let i = 0; i < this.hits.length; i++) {
     const h = this.hits[i];
-    if (x < h.x || x > h.x + h.w || y < h.y || y > h.y + h.h) continue;
+    const py = h.fixed ? y : sy;      /* 页头不随列表滚动 */
+    if (x < h.x || x > h.x + h.w || py < h.y || py > h.y + h.h) continue;
     if (h.type === 'back') { this.app.back(); return; }
     if (h.type === 'snd') { Sound.toggleWith(this.app); this.app.invalidate(); return; }
     if (h.type === 'persona') { P.togglePersona(this.app); return; }
@@ -185,6 +200,11 @@ Sortition.prototype.onTap = function (x, y) {
     }
     if (h.type === 'side') { this.app.openPlay(this.gameId, this.levelN, h.side); return; }
   }
+};
+
+Sortition.prototype.onDrag = function (dy) {
+  this.scroll = UI.clamp(this.scroll - dy, 0, this.L ? this.L.maxScroll : 0);
+  this.app.invalidate();
 };
 
 module.exports = Sortition;

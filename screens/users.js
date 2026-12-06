@@ -135,6 +135,10 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   }
 
   ctx.save();
+  /* 滚动内容裁到页头以下：小屏滚到底时标题与副题不能压到固定页头 */
+  ctx.beginPath();
+  ctx.rect(0, L.head.bottom, W, H - L.head.bottom);
+  ctx.clip();
   ctx.translate(0, -this.scroll);
 
   /* ---- 标题区 ---- */
@@ -144,9 +148,6 @@ Users.prototype.draw = function (ctx, W, H, safeTop, safeBottom) {
   ctx.strokeStyle = T.ink;
   ctx.lineWidth = T.STAKE * 0.6;
   UI.drawSpacedText(ctx, '创 建 账 号', W * 0.5, P.baseline(hy, 23), 7, 'center');
-  ctx.restore();
-  ctx.save();
-  ctx.translate(0, -this.scroll);
 
   ctx.font = T.serif(12.5, 400);
   ctx.fillStyle = T.ink2;
