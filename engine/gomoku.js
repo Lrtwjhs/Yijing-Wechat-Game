@@ -479,11 +479,15 @@ function create(o) {
         if (!v) continue;
         const k = y * N + x;
         const t0 = pops[k];
+        const isLast = !!lastMove && lastMove.x === x && lastMove.y === y;
         let sc = 1;
         if (t0) {
           const age = Date.now() - t0;
-          if (age >= POP_MS) delete pops[k];
-          else {
+          /* 只给最新一手做弹入：旧子即使还挂着动画记录也一律按原尺寸画，
+             避免翻转 / 连手时出现「旧棋子忽然变小」 */
+          if (!isLast || age < 0 || age >= POP_MS) {
+            delete pops[k];
+          } else {
             const p = age / POP_MS;
             sc = p < 0.7 ? (0.4 + 0.7 * (p / 0.7)) : (1.1 - 0.1 * ((p - 0.7) / 0.3));
           }

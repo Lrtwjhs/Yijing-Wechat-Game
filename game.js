@@ -279,8 +279,10 @@ function loop(ts) {
   if (UI.press.busy()) dirty = true;
 
   if (dirty) {
-    render();
+    /* 先清标记再画：draw 里可能再次 invalidate（落子弹入、逐帧动画），
+       若画完再清会把这一帧的续帧请求吞掉，动画就停在第一帧。 */
     dirty = false;
+    render();
   }
   requestAnimationFrame(loop);
 }

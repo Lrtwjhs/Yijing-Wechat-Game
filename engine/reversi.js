@@ -1113,13 +1113,18 @@ const Game = (function () {
         var t1 = pops[k];
         if (!t1) continue;
         var age = now - t1;
-        if (age >= POP_MS) { delete pops[k]; continue; }
+        cx = (k % 8) * GAP + 50;
+        cy = ((k / 8) | 0) * GAP + 50;
+        /* 只给最新一手做弹入；翻转或连手时旧子的记录一律清掉并按原尺寸画 */
+        if (k !== lastMove || age < 0 || age >= POP_MS) {
+          delete pops[k];
+          if (board[k]) stone(g, cx, cy, RR, board[k] === BLACK);
+          continue;
+        }
         /* 0.35 → 1.08 → 1 的弹性放大 */
         var p = age / POP_MS;
         var sc = p < 0.65 ? (0.35 + (1.08 - 0.35) * (p / 0.65))
                           : (1.08 - 0.08 * ((p - 0.65) / 0.35));
-        cx = (k % 8) * GAP + 50;
-        cy = ((k / 8) | 0) * GAP + 50;
         stone(g, cx, cy, RR * sc, board[k] === BLACK);
       }
 

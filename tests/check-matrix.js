@@ -140,6 +140,15 @@ async function playRandom(p, plies, maxMs, nx) {
   Rank.tempo = realTempo;
   T.set('xuanzhi');
 
+  /* 源码护栏：弹入只认最新一手，旧子不再缩放（防「旧棋子忽然变小」复发） */
+  const fs = require('fs');
+  const gs = fs.readFileSync(path.join(ROOT, 'engine/gomoku.js'), 'utf8');
+  const rs = fs.readFileSync(path.join(ROOT, 'engine/reversi.js'), 'utf8');
+  ok(gs.indexOf('isLast') >= 0 && gs.indexOf('age < 0') >= 0, '五子棋只给最新一手弹入');
+  ok(rs.indexOf('k !== lastMove') >= 0 && rs.indexOf('age < 0') >= 0, '黑白棋只给最新一手弹入');
+  const gj = fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8');
+  ok(/dirty = false;\s*render\(\)/.test(gj), '主循环先清标记再渲染，draw 内的续帧请求不被吞');
+
   console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
   process.exit(fail ? 1 : 0);
 })();
