@@ -13,6 +13,7 @@ const UI = require('../core/ui.js');
 const P = require('../core/page.js');
 const Replay = require('../core/replay.js');
 const MOD = require('../core/games.js');
+const Sound = require('../core/sound.js');
 const Rank = require('../engine/rank.js');
 const Weave = require('../core/weave.js');
 
@@ -171,6 +172,7 @@ Review.prototype._start = function () {
     if (self.step >= self.rec.steps.length - 1) { self._stop(); self.app.invalidate(); return; }
     self.step++;
     self._apply(self.step);
+    Sound.play('place');
     self.app.invalidate();
   }, this._every());
 };
@@ -197,6 +199,8 @@ Review.prototype._step = function (d) {
   }
   this.step = next;
   this._apply(this.step);
+  /* 回放不经过引擎的 tap 回调，落子声要自己补；后退不响 */
+  if (d > 0) Sound.play('place');
   this.app.invalidate();
 };
 
