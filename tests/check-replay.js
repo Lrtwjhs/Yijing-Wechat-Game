@@ -173,8 +173,8 @@ const bRestart = endBtn('endRestart');
 ok(!!bReplay && !!bArch && !!bRestart, '棋面底部有复盘回放 / 棋局存谱 / 重开',
   (p.L.btns || []).map(function (b) { return b.id; }).join(','));
 const endIds = (p.L.btns || []).map(function (b) { return b.id; });
-ok(endIds.join(',') === 'endReplay,endRestart,endArchive',
-  '终局底栏按 复盘最左 / 重开居中 / 存谱最右 排列', endIds.join(','));
+ok(endIds.join(',') === 'endArchive,endRestart,endReplay',
+  '终局底栏按 存谱最左 / 重开居中 / 复盘最右 排列', endIds.join(','));
 p.onTap(bArch.x + bArch.w * 0.5, bArch.y + bArch.h * 0.5);
 ok(p.overPinned && Replay.pinned(ub.user.id).length === 1, '棋谱存档把本局移入存谱',
   Replay.pinned(ub.user.id).length);
@@ -198,8 +198,8 @@ pg.over = { result: 'win', why: '数子胜' };
 pg.overClosed = true;
 pg.draw(g, 375, 812, 44, 34);
 const goIds = (pg.L.btns || []).map(function (b) { return b.id; });
-ok(goIds.join(',') === 'endReplay,endAnalysis,endRestart,endArchive',
-  '围棋终局底栏：复盘 / 形势 / 重开 / 存谱', goIds.join(','));
+ok(goIds.join(',') === 'endArchive,endAnalysis,endRestart,endReplay',
+  '围棋终局底栏：存谱 / 形势 / 重开 / 复盘', goIds.join(','));
 const bAna = (pg.L.btns || []).filter(function (b) { return b.id === 'endAnalysis'; })[0];
 pg.onTap(bAna.x + bAna.w * 0.5, bAna.y + bAna.h * 0.5);
 ok(!!pg.analysis && pg.analysis.who !== undefined, '形势按钮就地开出形势卡',
