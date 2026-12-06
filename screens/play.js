@@ -690,14 +690,17 @@ Play.prototype.layout = function (W, H, safeTop, safeBottom) {
 
 /* 底部按钮：优先由棋种提供（围棋要「停一手」与「更多」），否则用五棋通用的四项 */
 Play.prototype.getBtns = function () {
-  /* 看过棋面之后：棋面冻结，控条只留三件正事——复盘、存谱、重开 */
+  /* 看过棋面之后：棋面冻结，控条只留正事——复盘、存谱、重开（围棋另加形势） */
   if (this.over && this.overClosed) {
     const canPin = !!Store.active() && !!this.replayId && !this.overPinned;
-    return [
-      { id: 'endReplay', label: '复盘回放', on: !!Store.active() && !!this.replayId, tone: 'gold' },
-      { id: 'endArchive', label: this.overPinned ? '已存谱' : '棋局存谱', on: canPin, tone: 'jade' },
-      { id: 'endRestart', label: '重开', on: true }
+    const btns = [
+      { id: 'endReplay', label: '复盘回放', on: !!Store.active() && !!this.replayId, tone: 'gold' }
     ];
+    /* 围棋多一枚形势：与对局中的棋种控条同序，列在重开之前 */
+    if (this.gameId === 'go') btns.push({ id: 'endAnalysis', label: '形势', on: true });
+    btns.push({ id: 'endRestart', label: '重开', on: true });
+    btns.push({ id: 'endArchive', label: this.overPinned ? '已存谱' : '棋局存谱', on: canPin, tone: 'jade' });
+    return btns;
   }
   if (this.engine && this.engine.actions) return this.engine.actions();
   const e = this.engine;
@@ -1400,7 +1403,8 @@ function pickLine(arr) { return arr[(Math.random() * arr.length) | 0]; }
 /* 结算浮层：对自 App 版 .rcard / .stamp / .rt / .rs / .rline / .rbtn
    印章 66×66 圆角 15，逆时针 4°；胜取朱砂实印、惜败取墨线、和局取玉线。
    三键依 App 版 DOM 顺序：返回大厅（纸底）/ 查看战局（淡金）/ 再来一局（朱红）。
-   看过棋面之后，复盘回放 / 棋谱存档 / 重开 才在棋面底部出现。 */
+   看过棋面之后，复盘回放（最左）/ 重开（居中）/ 棋谱存档（最右）才在棋面底部出现；
+   围棋在重开之前多一枚形势。 */
 Play.prototype.drawOver = function (ctx, W, H) {
   const o = this.over;
   ctx.fillStyle = T.overlay;
@@ -2597,6 +2601,11 @@ Play.prototype.onBtn = function (id) {
       self.saveNow();
     }, '取消');
     this.app.invalidate();
+    return;
+  }
+  /* 围棋终局后的形势判断：仍走棋种的 analysis 动作 */
+  if (id === 'endAnalysis') {
+    if (e.act) e.act('analysis');
     return;
   }
 
