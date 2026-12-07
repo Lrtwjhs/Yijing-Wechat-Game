@@ -1,167 +1,203 @@
-# 弈境 · 微信小游戏版（yijing-wechat）
+<p align="center">
+  <img src="docs/screenshots/banner.png" alt="弈境 · 五棋对弈" width="100%">
+</p>
 
-从 App 版（`D:/Trae Work/yijing-apk`，WebView 套壳网页）迁移。**当前形态：微信小游戏 + Canvas 2D 全自绘 + 单机 AI 对弈**。
+<h1 align="center">弈境 · 五棋对弈</h1>
 
-- 小程序 AppID：`wx7aea2b90476adc22`
-- 工程类型：`compileType: game`
-- 当前版本：v0.3.0（五棋功能 + UI 双迁移，待真机确认墨量与手感）
+<p align="center">
+  一款用 Canvas 2D 逐像素手绘界面的微信小游戏<br>
+  五子棋 · 黑白棋 · 围棋 · 中国象棋 · 国际象棋 · 单机 AI
+</p>
 
-## 一、为什么是小游戏而不是小程序
+<p align="center">
+  <img src="https://img.shields.io/badge/微信小游戏-可运行-07C160?logo=wechat&logoColor=white" alt="微信小游戏">
+  <img src="https://img.shields.io/badge/Canvas%202D-全自绘-B8934A" alt="Canvas 2D">
+  <img src="https://img.shields.io/badge/AI-纯本地计算-3F6C5B" alt="本地 AI">
+  <img src="https://img.shields.io/badge/tests-796%20passed-2F855A" alt="tests">
+  <img src="https://img.shields.io/badge/version-3.3.1%20Beta-B03A2E" alt="version">
+</p>
 
-AppID `wx7aea2b90476adc22`（弈境棋类游戏）在微信后台的类型是**小游戏**（`gameApp: true`），不是小程序。这决定了两件事：
+## 一、这是什么
 
-1. 「小程序」导入页的 AppID 下拉永远为空——该账号下没有小程序类型 AppID 可列。
-2. 「小游戏」导入页要求目录里有 `game.js` / `game.json`，而 v0.1.0 是 `app.json` + `pages/*.wxml` 的标准小程序结构，检测不到小游戏入口文件，同样卡住。
+弈境是一款**单机五棋对弈**微信小游戏。它没有使用 WXML / WXSS，整个界面——首页、对局、弹窗、棋盘、棋子、印章、落款——都由 `wx.createCanvas()` 上的 Canvas 2D 逐像素绘制，尺寸按 `u = 屏宽 / 750` 统一换算，一套代码适配不同机型。
 
-原 `touristappid`（游客模式）在新版开发者工具中已不能导入、不能预览、不能真机，因此 v0.1.0 的小程序结构在这台机器上是**打不开的死路**。v0.2.0 因此整体转为小游戏结构。
+五种棋的规则与 AI 全部在本地计算，不联网、不依赖服务端；账号、战绩、存档、棋谱存在 `wx.setStorageSync` 里，可随时续弈或复盘。
 
-| 项 | 小程序（v0.1.0） | 小游戏（v0.2.0） |
-|---|---|---|
-| 入口 | `app.js` + `app.json` | `game.js` + `game.json` |
-| 界面 | WXML + WXSS，系统导航栏 | 单 Canvas 全自绘，无 DOM/CSS |
-| 页面栈 | `wx.navigateTo` | 自管屏幕栈 |
-| 画布 | `createSelectorQuery` 取节点 | `wx.createCanvas()` 上屏画布 |
-| 事件 | `bindtap` | `wx.onTouchStart/Move/End` + 自算命中 |
-| 样式 | rpx / flex | `u = 屏宽 / 750` 换算后 Canvas 绘制 |
+- 微信小游戏 AppID：`wx7aea2b90476adc22`（`compileType: game`）
+- 当前版本：**3.3.1 Beta**
+- 适配：竖屏手机，三档屏高（667 / 812 / 926）自动排版
 
-## 二、目录结构
+## 二、界面一览
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="24%" alt="首页">
+  <img src="docs/screenshots/gomoku.png" width="24%" alt="五子棋对局">
+  <img src="docs/screenshots/archive.png" width="24%" alt="棋局存档">
+  <img src="docs/screenshots/replay.png" width="24%" alt="复盘回放">
+</p>
+
+<p align="center">
+  <sub>首页 · 对局 · 棋局存档（已终局 / 最近） · 复盘回放</sub>
+</p>
+
+五种棋各有一套棋盘与棋子绘制：
+
+<p align="center">
+  <img src="docs/screenshots/gomoku.png" width="19%" alt="五子棋">
+  <img src="docs/screenshots/reversi.png" width="19%" alt="黑白棋">
+  <img src="docs/screenshots/go.png" width="19%" alt="围棋">
+  <img src="docs/screenshots/xiangqi.png" width="19%" alt="中国象棋">
+  <img src="docs/screenshots/chess.png" width="19%" alt="国际象棋">
+</p>
+
+<p align="center">
+  <sub>五子棋 · 黑白棋 · 围棋 · 中国象棋 · 国际象棋</sub>
+</p>
+
+## 三、玩法与特性
+
+### 五棋与 AI
+
+| 棋种 | 棋盘 | 操作 | AI |
+|---|---|---|---|
+| 五子棋 | 15 路 | 悔棋、提示 | 五档：1~2 档静态启发，3~5 档分层 α-β（VCF 定杀 / 逐层加深 / 送杀核验） |
+| 黑白棋 | 8 × 8 | 悔棋、提示 | 五档 + 开局库，合法点提示 |
+| 围棋 | 9 / 13 / 19 路 | 悔棋、提示、停一手、形势判断、改路数 | L1 启发式，L2~L5 MCTS |
+| 中国象棋 | 9 × 10 | 悔棋、提示 | 五档 + 开局库，SEE 裁剪、置换表 |
+| 国际象棋 | 8 × 8 | 悔棋、提示 | 五档 + 开局库，SEE 裁剪、置换表 |
+
+五棋共通：
+
+- **五档对手**：入微 / 求索 / 登临 / 观游 / 大乘，每棋一套独立参数，升档有质变能力
+- **落子节奏**：按档位补足等待（220~500 ms，±15% 抖动），长考结束不再二次等待
+- **性格与台词**：开局招呼、长考陪话、局势拐点、关键手、平淡闲话、礼数应答，按棋种与档位分池
+- **礼数**：认输 / 求和 / 招降，双方各三次，AI 会主动发起
+- **一局三悔六提示**，AI 思考期间界面仍可点击、滑动
+
+### 存档与复盘
+
+- 自动存档：按「棋种 × 档位 × 执子」各留一局，最多 10 格，终局自动清除
+- 手动存档：最多 100 册，终局后仍然保留
+- 最近 / 存谱：共用一条快照、两个独立归属，互不挤占；存谱最多 100 局
+- 复盘回放：逐手回看，八档倍速，走到边界有提示，播放时同步落子音效
+- 存储配额：全局 10 MB，每账号固定 3.1 MB；写不下时就地弹出「存储已满」，删旧档后自动重试
+
+<p align="center">
+  <img src="docs/screenshots/levels.png" width="24%" alt="难度页">
+  <img src="docs/screenshots/sortition.png" width="24%" alt="执子页">
+  <img src="docs/screenshots/archive.png" width="24%" alt="棋局页">
+  <img src="docs/screenshots/replay.png" width="24%" alt="复盘页">
+</p>
+
+<p align="center">
+  <sub>难度（五档） · 执子 · 棋局存档 · 复盘回放</sub>
+</p>
+
+### 其他
+
+- **五套主题**：暖米 · 染宣 / 天青 · 听雨 / 竹绿 · 山居 / 素白 · 映雪 / 玄墨 · 夜弈，满页平铺纹样
+- **战绩统计**：最近 100 局胜率、胜和负、各棋种胜率条
+- **备份与恢复**：三档备份码（精简 / 标准 / 完整），可从剪切板或聊天文件恢复
+- **分享卡**：500 × 400 离屏出图（棋面 + 竖排题名 + 手数 / 胜负）
+- **按压反馈**：按 App 版 `:active` 口径缩放并搭配音效，拖动即收
+
+## 四、技术实现
+
+```mermaid
+flowchart LR
+  A[game.js<br/>画布 / 主循环 / 屏幕栈 / 触摸分发] --> B[screens/<br/>首页 · 用户 · 难度 · 执子 · 对局 · 棋局 · 复盘]
+  B --> C[engine/<br/>五棋规则与 AI · 档位 · 台词 · 礼数]
+  B --> D[core/<br/>UI 绘制 · 存档 · 棋谱 · 备份 · 音效 · 分享]
+  D --> E[(wx.setStorageSync)]
+```
+
+- **无 DOM 的界面层**：所有控件自行命中测试，位移超过 12px 视为滑动；按压反馈用缩放 + 底色模拟
+- **纹样与釉光**：五套 SVG pattern 移植到 Canvas，首次使用时渲进离屏画布缓存
+- **字体**：京華老宋体（标题、印章）与楷体（人名）各切子集内嵌，缺字按字体串回落系统宋体
+- **AI 不卡主线程**：搜索与送杀核验改为分片让出（16 ms 一片），长考期间主线程单次阻塞 < 100 ms
+- **存档结构**：索引 + 一局一 key + 差分；自动档一格一 key；索引与正文均带快照与逐手过程
+- **复盘**：逐手快照压缩存储（棋盘压成字符串），回放时只还原、不触发 AI
+
+## 五、本地运行
+
+不需要 npm 依赖，微信开发者工具直接导入即可：
+
+1. 用微信开发者工具「导入项目」，目录选本仓库根目录
+2. 类型选**小游戏**，AppID 填 `wx7aea2b90476adc22`（或换成自己的测试号）
+3. 编译运行
+
+可选：用命令行驱动开发者工具（需 IDE 已打开、服务端口已开）：
+
+```bash
+node tools/dev.js status   # IDE 端口与登录状态
+node tools/dev.js open     # 把本项目开到 IDE 里
+node tools/dev.js build    # 编译 + 出真机预览码 + 报包体积
+node tools/dev.js log 20   # 最近日志里的错误行
+```
+
+## 六、测试
+
+`tests/` 下是一套无 GUI 的离屏校验：在 Node 里用 `@napi-rs/canvas` 造真实 2D 上下文、mock 一份 `wx`，直接跑游戏代码。
+
+```bash
+cd tests
+npm install
+npm test          # 36 个脚本、796 项断言，约 1 分钟
+npm run fast      # 排版不变量 + 字体回落 + 胶囊避让，约 3 秒
+npm run snap      # 45 屏 × 84 格像素基线，1px 位移即报
+npm run shots     # 渲染主屏与浮层墙图，肉眼核对排版
+```
+
+覆盖内容：五棋对局与 AI 应手、存档往返、悔棋 / 重开、执黑执白翻转、终局判定、礼数链路、复盘、纹样、字体与状态行、排版不变量、写盘故障注入等。
+
+> 小游戏不支持 `miniprogram-automator` 的页面上下文，模拟器里的点按与截图无法自动化，这部分仍以真机验证为准。
+
+## 七、目录结构
 
 ```
 yijing-wechat/
-├── game.js                 入口：画布/DPR、屏幕栈、触摸分发、主循环、toast
-├── game.json               小游戏配置（竖屏、隐藏状态栏）
-├── project.config.json     compileType: game + 真实 AppID
-├── theme.js                五套主题色板（暖米/天青/竹绿/素白/玄墨）与字体族
-├── core/
-│   ├── ui.js               圆角矩形、字距文本、阴影、缓动
-│   ├── page.js             三页共用件：页头（返回/题名/pill/图标组）、卡行、贴底落款
-│   ├── about.js            关于与版本沿革浮层（朱印点击进）
-│   ├── confirm.js          通用二次确认浮层（改名/删除/离开/归返共用）
-│   ├── store.js            账号、战绩、存档收口（原 Users / Stats / Save）
-│   ├── hist.js             终局流水 yj_hist_v1（结果摘要，复盘列表的数据源之一）
-│   ├── replay.js           棋谱 yj_replay_v1（逐手快照压缩、最近 10 / 手动 100、总量 800KB）
-│   ├── changelog.js        版本沿革数据（App 版 js/changelog.js 原样迁入）
-│   ├── lexicon.js          词库（verses 1450 / duiyun 1101 / xiehouyu 520）
-│   ├── svgpath.js          SVG path 解析与 Canvas 重放（国象棋子剪影用）
-│   ├── icons.js            五棋图标矢量路径
-│   ├── games.js            五棋注册表
-│   ├── sound.js            音效（wx.createWebAudioContext，噪声+带通+低频嗒）
-│   ├── share.js            转发（wx.onShareAppMessage，标题一处常量）
-│   ├── sharecard.js        分享卡：500×400 离屏出图（棋面 + 竖排题名 + 手数/胜负）
-│   ├── weave.js            主题纹样层：五套 SVG pattern 的 Canvas 移植 + 离屏缓存
-│   └── weave-data.js       纹样图元数据（由 tools/weave-gen.js 从 App 原 SVG 生成）
-├── screens/
-│   ├── home.js             首页：标题、五棋卡片、朱印、落款（Canvas）
-│   ├── users.js            用户页：账号列表、新建/改名/删除
-│   ├── levels.js           难度页：五档选择
-│   ├── sortition.js        执子页：执黑/执白
-│   ├── play.js             通用对局壳：五棋共用顶栏、信息条、棋盘区、按钮、浮层、存档
-│   ├── archive.js          棋局页：存档中 / 已终局（最近 · 存谱）两页签（继续、复盘、存谱、删除）
-│   ├── replay.js           复盘回放：单局逐手回看（上一手 / 播放 / 下一手 / 八档倍速）
-├── engine/
-│   ├── rank.js             档位换算与落子节奏（原 YJ_RANK / YJ_TEMPO）
-│   ├── respond.js          礼数裁决与性格表（原 ai_offer + ai_respond）
-│   ├── persona.js          对手台词层（原 ai_persona.js，1071 行原样迁入）
-│   ├── open.js             开局手气 YJ_OPEN
-│   ├── gomoku-core.js      五子棋引擎（纯计算，App 版原样提取；含 3~5 档分层搜索 aiDeep）
-│   ├── gomoku.js           五子棋插件层（绘制、悔棋、提示、礼数、存档；1~2 档静态、3~5 档分层）
-│   ├── reversi.js          黑白棋（规则/AI 取 App 版 6-563 行）
-│   ├── go.js               围棋（原 start 150-1644 行改造成 create）
-│   ├── xiangqi.js          中国象棋（规则/AI 取 App 版 5-956 行）
-│   └── chess.js            国际象棋（规则/AI 取 App 版 5-1042 行）
-├── assets/
-│   ├── yj-title.ttf        京華老宋子集 695KB（标题、印章；App 原字库 13MB 切出）
-│   └── yj-kai.ttf          楷体子集 1.71MB / 3768 字（人名专用；App 霞鹜文楷 12MB 切出）
-├── adapt/                  旧版页面适配层
-├── legacy/                 v0.1.0 小程序结构存档，不参与打包
-├── tests/                  离屏渲染校验（@napi-rs/canvas + mock wx），不参与打包
-│   ├── run-all.js          一把跑完（npm test，36 个脚本 / 796 项）
-│   ├── harness.js          mock wx、2 倍画布、断言计数
-│   ├── scenes.js           45 屏场景清单（排版断言与像素基线共用一份）
-│   ├── probe.js           字框探针：给 fillText 打桩，记录每个字的实际框
-│   ├── snap.js            像素基线（npm run snap），基线存 baseline/snap.json
-│   └── check-*.js smoke-*.js shots.js   逐项校验与出图
-├── tools/
-│   ├── dev.js              命令行驱动开发者工具（开项目/编译出码/读日志），不参与打包
-│   └── kai-gen.js          楷体子集生成（改字表或加了界面文案后重跑一次），不参与打包
-└── docs/                   工作日志
+├── game.js                入口：画布 / DPR、屏幕栈、触摸分发、主循环、toast
+├── game.json              小游戏配置（竖屏、隐藏状态栏）
+├── theme.js               五套主题色板与字体族
+├── core/                  UI 绘制、页面共用件、存档、棋谱、备份、音效、分享、纹样
+├── screens/               首页、用户、难度、执子、对局、棋局、复盘
+├── engine/                五棋规则与 AI、档位、性格台词、礼数与开局
+├── assets/                京華老宋体与楷体子集
+├── adapt/                 旧版页面适配层
+├── legacy/                v0.1.0 小程序结构存档，不参与打包
+├── tests/                 离屏渲染校验与出图，不参与打包
+├── tools/                 开发者工具命令行驱动与字体子集生成，不参与打包
+└── docs/                  功能对照、备案指引、存储设计与展示图
 ```
 
-## 二·五、命令行驱动开发者工具
+## 八、版本
 
-前提：**微信开发者工具已打开**（本机路径 `D:\Program Files (x86)\Tencent\微信web开发者工具`，可用环境变量 `YJ_IDE_CLI` 覆盖），且「设置 → 安全设置 → 服务端口」为开、账号已登录。
+当前 **3.3.1 Beta**，近期主要更新：
 
-```bash
-node tools/dev.js status    # IDE 端口、登录状态
-node tools/dev.js open      # 把本项目开到 IDE 里，不用手点导入
-node tools/dev.js build     # 编译 + 出真机预览码 _preview/qr.png + 报包体积
-node tools/dev.js log 20    # 最近日志里的错误行
-node tools/dev.js quit      # 关闭 IDE
-```
+- 终局「查看战局」：复盘回放、棋局存谱、重开
+- 棋局存档页：存档中 / 已终局，自动档与手动档分开
+- 存储已满弹窗：就地删旧档、二次确认、删完重试
+- 续弈与棋谱带逐手过程，旧档缺过程时明确标注
+- 账号页战绩统计、备份与恢复（三档备份码）
+- AI 改为补足式落子节奏，主线程分片优化，长考卡顿显著下降
 
-`build` 兼作编译门禁：编译不过会打印原因并返回非零退出码，比在 IDE 里肉眼看控制台可靠。实测本版包体积 1.06 MB，占主包上限 4 MB 的 27%。
+完整版本记录见游戏内「关于 → 版本沿革」与 [core/changelog.js](core/changelog.js)。
 
-**注意**：`tools/` 已加入 `project.config.json` 的 `packOptions.ignore`。不放进去的话，工具脚本会被小游戏编译器当成游戏代码打包并报 `SyntaxError`——这是踩过的坑。
+## 九、已知限制
 
-已知边界：`miniprogram-automator` 对**小游戏**不适用（能 connect，但 `screenshot` / `evaluate` / `callWxMethod` 全部超时，小游戏无 AppService 页面上下文），所以模拟器里的点按与截图无法自动化，这部分只能人眼看或上真机。
+- 仅竖屏；横屏未适配
+- 单机对弈，无联网对战与排行榜
+- 字体为子集，生僻姓名会回落系统宋体
+- 小游戏主包上限 4 MB，当前包体约 2.75 MB（69%）
 
-## 三、已实现（v0.3.0）
+## 十、文档
 
-- 小游戏工程可被开发者工具以真实 AppID 导入
-- 首页：内嵌京華老宋体标题「弈境」、副标题、五棋卡片（全部已开放）、朱印与作者印、诗句落款，三档屏幕尺寸自适应；朱印进「关于」
-- 用户页 / 难度页 / 执子页：页头（返回 + 题名 + 英文 + 档位 pill + 图标组）、卡片行、贴底落款（诗句与版权固定在下沿）
-- 关于浮层：印章 + 题名 + 五行情信 + 跋语；版本沿革页（折叠条目、可滚动、左上返回）
-- 通用对局壳：顶栏档位切换、信息条、棋盘区、状态行、动态按钮条、结果浮层、二次确认、竖排菜单、存档续局、礼数面板（含「AI · 余策」）
-- 对手台词：气泡胶囊 + 甩向 AI 名的尾巴；开局招呼、AI 长考（3s / 6.5s 两句）、玩家长考陪话（按档位 25s~90s）、拐点/关键点/平淡/情绪闲话（30s 一拍）、礼数开口与回应
-- 对手主动礼数：`respond.tick` 每 30 秒评估，发起即开口 → 气泡走完再弹确认 → 应下结算 / 不允续弈
-- **五种棋均可实际对弈**，规则与 AI 全部沿用 App 版原逻辑（未改写算法）：
+- [功能对照表](docs/yijing-功能对照表.md)
+- [存储与 key 设计](docs/游戏存储和游戏key设计.md)
+- [备案指引](docs/yijing-备案指引.md)
 
-| 棋种 | 棋盘 | 特色操作 | AI |
-|---|---|---|---|
-| 五子棋 | 15 路 | 悔棋、提示 | 五档：1~2 静态启发，3~5 分层 alpha-beta（VCF 定杀 / 逐层加深 / 大乘送杀核验） |
-| 黑白棋 | 8×8 | 悔棋、提示 | 五档 + 开局库，合法点提示 |
-| 围棋 | 9/13/19 路 | 悔棋、提示、停一手、形势判断、改路数 | L1 启发式 / L2~L5 MCTS |
-| 中国象棋 | 9×10 | 悔棋、提示 | 五档 + 开局库 |
-| 国际象棋 | 8×8 | 悔棋、提示 | 五档 + 开局库 |
+---
 
-- 五种棋共通：五档性格（入微/求索/登临/观游/大乘）、落子节奏随档位（0.50→0.30 秒 ±15%）、礼数裁决（认输/求和/招降）、一局三悔六提示、`wx.setStorageSync` 存档
-- 触摸判定：位移超过 12px 视为滑动，不触发点击
-- 按压反馈：照 App 版 `:active` 口径，卡片/档位行/执子行 `.978`、朱印 `.94`、归返钮 `.93`、礼数行 `.982`，130ms 收放；音效与返回钮垫底色、控条收到纸色、版本号压到 `.62`
-- 主题纹样：五套（暖米弧笔 / 素白松枝 / 天青波纹同心圆 / 竹绿竹节叶 / 玄墨金线结点）满页平铺，各带一层纸色对角遮罩（左上实、右下透）；天青另有顶部釉光。图元由 App 的 `<svg class="weave">` 逐字提取，Canvas 端首次用到时渲进离屏画布缓存
-
-## 四、已验证 / 未验证
-
-已验证（无 GUI，`@napi-rs/canvas` 真实 2D 上下文 + mock `wx`）：
-
-| 项 | 结果 |
-|---|---|
-| 校验总计 | **796 项全过**（36 个脚本，`npm test` 一把跑完约 62 秒；单个也可 `node tests/xxx.js`） |
-| 快测（改完界面先跑这个） | `npm run fast` 约 3 秒：排版不变量 + 字体回落 + 胶囊避让 |
-| 排版不变量 | 45 屏逐字取框（4194 个），自动断言无叠字、无出界、不撞胶囊；探针自带反向自证（故意叠字必报、22px 正常行距不误报） |
-| 像素基线 | `npm run snap` 约 1.5 秒：45 屏 × 84 格逐格哈希，1px 位移即报并标出差异格；确认改动无误后 `npm run snap:base` 收基线 |
-| 出图核对 | `npm run shots` 约 2 秒渲染 5 个主屏 + 5 个浮层 + 4 张带胶囊对照图，拼成 `tests/out/shots/wall.png`；浮层另带一份「模拟真机测量偏差」的对照版 |
-| 分项 | 五子+黑白 29 / 五子棋档位 28 / 象棋 10 / 国象 10 / 围棋 17 / 页面流 40 / 关于 21 / 长考与陪话 21 / 对手礼数 22 / 续弈 18 / 用户页 21 / 离开对局 16 / 礼数面板 31 / 称呼 14 / 执子页 11 / 战绩记账 9 / 换肤提示 9 / 按压反馈 31 / 触摸链路 11 / 终局流水 30 / 生命周期 11 / 音效提示 19 / 转发 12 / 分享卡 28 / 复盘 50 / 纹样 78 / 字体与状态行 26 / 国象升变 21 / 围棋数子 36 / 终局 27 / 礼数正向链 35 / 排版不变量 7 |
-| 五棋「落子 → AI 应手 → 手数递增」 | 五种棋均通过 |
-| 存档往返（局面 + 手数 + 悔棋栈 + 双方礼数余量 + 情绪） | 五种棋均一致 |
-| 悔棋回退、重开清盘 | 五种棋均通过 |
-| 执白/执黑时 AI 先行、棋盘翻转绘制 | 五种棋均通过 |
-| 围棋停一手、形势判断浮层、改路数 | 通过 |
-| 落款贴底（667/812/926 三档） | 三页差 0.0px |
-| 滚到底落款不压底部安全区（用户页/档位/分先） | 三屏 0 处出界（原先档位页超 2px，已修滚动上限） |
-| 盘面釉光与内压边（像素差核对 App 版） | 素白/天青/玄墨均对齐 |
-| 终局记账（同局不重复、再来一局复位、访客不记） | 通过 |
-| 终局流水（字段齐、容量截断、坏档兜底、删号连带清） | 通过 |
-| 按压反馈（强度曲线、像素级位移与底色、拖动即收） | 通过 |
-| 切后台落档（`wx.onHide`） | 通过 |
-
-**未验证**：未在微信开发者工具模拟器与真机运行过。字体靠内嵌两套子集生效 —— `yj-title.ttf` 给标题与印章，`yj-kai.ttf` 给人名（账号名、访客名、首字块、状态行、落款署名）；子集按 GB2312 一级区切，区外的生僻名会按 font 串回落系统宋体，真机上回落的实际表现需确认。包 2.75 MB，占主包 69%。
-
-## 五、功能对照
-
-App 版逐项对照见 [`docs/yijing-功能对照表.md`](docs/yijing-功能对照表.md)。
-
-## 六、下一步
-
-1. 开发者工具导入 → 模拟器逐棋确认排版与字体墨量
-2. 按压手感（`:active` 缩放）、复盘回放、音效细化
-3. 包体控制：小游戏首包上限 4MB，`lexicon.js` 141KB 已计入
+<p align="center">
+  <sub>方寸之间 · 自有天地 —— © 2026 Lrtwjhs</sub>
+</p>
