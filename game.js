@@ -364,6 +364,30 @@ wx.onWindowResize(function () {
 /* 转发：注册后右上角菜单才会出现「转发」（文案在 core/share.js 一处） */
 Share.register();
 
+/* ---------- 版本更新 ----------
+   小游戏在冷启动时自动检查并下载新包，默认要再冷启动一次才生效。
+   下载完成（onUpdateReady）时给一次「立即重启」，applyUpdate 会强制重启并运行新包；
+   选「稍后」也不影响——下次冷启动同样会切到新版本。 */
+function watchUpdate() {
+  if (typeof wx === 'undefined' || typeof wx.getUpdateManager !== 'function') return;
+  try {
+    const um = wx.getUpdateManager();
+    um.onUpdateReady(function () {
+      wx.showModal({
+        title: '发现新版本',
+        content: '新版本已下载完成，重启后生效。',
+        confirmText: '立即重启',
+        cancelText: '稍后',
+        success: function (r) {
+          if (r && r.confirm && um.applyUpdate) {
+            try { um.applyUpdate(); } catch (e) {}
+          }
+        }
+      });
+    });
+  } catch (e) {}
+}
+
 /* ---------- 启动 ---------- */
 /* 标题字体先加载：小游戏 wx.loadFont 同步返回 family 名，失败则回落系统宋体。
    楷体同理（账号名、双方名等「人名」处用），两套都成功才算整套字体齐备。 */
@@ -380,5 +404,6 @@ if (Selfcheck.on) {
   Selfcheck.run({ ctx: ctx, win: win });
 } else {
   stack.push(Home);
+  watchUpdate();
   requestAnimationFrame(loop);
 }
