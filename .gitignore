@@ -39,3 +39,8 @@ desktop.ini
 *.pem
 *.p12
 private_key*
+
+# 内部过程文档与设计稿（不推送）
+docs/yijing_*.md
+docs/复盘-存档行UI-*.md
+docs/预览归档/
