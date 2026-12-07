@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/微信小游戏-可运行-07C160?logo=wechat&logoColor=white" alt="微信小游戏">
   <img src="https://img.shields.io/badge/Canvas%202D-全自绘-B8934A" alt="Canvas 2D">
   <img src="https://img.shields.io/badge/AI-纯本地计算-3F6C5B" alt="本地 AI">
-  <img src="https://img.shields.io/badge/tests-796%20passed-2F855A" alt="tests">
+  <img src="https://img.shields.io/badge/tests-1476%20passed-2F855A" alt="tests">
   <img src="https://img.shields.io/badge/version-3.3.1%20Beta-B03A2E" alt="version">
 </p>
 
@@ -142,7 +142,7 @@ node tools/dev.js log 20   # 最近日志里的错误行
 ```bash
 cd tests
 npm install
-npm test          # 36 个脚本、796 项断言，约 1 分钟
+npm test          # 46 个脚本、1476 项断言，约 1 分钟
 npm run fast      # 排版不变量 + 字体回落 + 胶囊避让，约 3 秒
 npm run snap      # 45 屏 × 84 格像素基线，1px 位移即报
 npm run shots     # 渲染主屏与浮层墙图，肉眼核对排版
@@ -188,7 +188,7 @@ yijing-wechat/
 - 仅竖屏；横屏未适配
 - 单机对弈，无联网对战与排行榜
 - 字体为子集，生僻姓名会回落系统宋体
-- 小游戏主包上限 4 MB，当前包体约 2.75 MB（69%）
+- 小游戏主包上限 4 MB，当前包体约 2.86 MB（71%）
 
 ## 十、文档
 
