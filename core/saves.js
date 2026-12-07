@@ -359,6 +359,9 @@ function keyNames() {
 module.exports = {
   MAX_MANUAL: MAX_MANUAL,
   autoKey: autoKey,
+  manKey: manItemKey,
+  autoIdxKey: autoIdxKey,
+  manIdxKey: manIdxKey,
   writeAuto: writeAuto,
   readAuto: readAuto,
   listAuto: listAuto,

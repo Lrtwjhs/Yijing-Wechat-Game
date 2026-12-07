@@ -59,7 +59,8 @@ function build() {
   }, { skipTop: true });
 
   GAMES.forEach(function (gid) {
-    add('账号·' + gid, g => settled(new Users(app, gid)).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM));
+    add('账号·' + gid, g => settled(new Users(app, gid)).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM),
+      { skipTop: true, skipBottom: true });
     add('档位·' + gid, g => settled(new Levels(app, gid)).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM),
       { skipTop: true, skipBottom: true });
     add('档位·' + gid + '·滚到底', function (g) {
@@ -122,12 +123,12 @@ const MENU = { left: W - 9 - 96, right: W - 9, top: 48, bottom: 81, width: 96, h
 function buildMenu() {
   const list = [];
   ['gomoku', 'go'].forEach(function (gid) {
-    list.push({ name: '胶囊·账号·' + gid, draw: g => settled(new Users(app, gid)).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM), opts: { menu: MENU } });
+    list.push({ name: '胶囊·账号·' + gid, draw: g => settled(new Users(app, gid)).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM), opts: { menu: MENU, skipTop: true, skipBottom: true } });
     list.push({ name: '胶囊·档位·' + gid, draw: g => settled(new Levels(app, gid)).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM), opts: { menu: MENU, skipTop: true, skipBottom: true } });
     list.push({ name: '胶囊·分先·' + gid, draw: g => settled(new Sortition(app, gid, 5)).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM), opts: { menu: MENU } });
     list.push({ name: '胶囊·对局·' + gid, draw: g => new Play(app, gid, { levelN: 5, side: 'black' }).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM), opts: { menu: MENU } });
   });
-  list.push({ name: '无胶囊·账号', draw: g => settled(new Users(app, 'gomoku')).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM), opts: {} });
+  list.push({ name: '无胶囊·账号', draw: g => settled(new Users(app, 'gomoku')).draw(g, W, H, SAFE_TOP, SAFE_BOTTOM), opts: { skipTop: true, skipBottom: true } });
   return list;
 }
 

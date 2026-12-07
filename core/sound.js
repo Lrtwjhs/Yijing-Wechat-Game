@@ -81,8 +81,17 @@ function toggleWith(app) {
   return m;
 }
 
+/* 备份恢复后重读静音开关 */
+function reload() {
+  try {
+    const v = wx.getStorageSync('yj_mute');
+    muted = (v === true || v === '1' || v === 1);
+  } catch (e) {}
+}
+
 module.exports = {
   play: play,
+  reload: reload,
   isMuted: function () { return muted; },
   /* 真机自检要看音频上下文是否真的起来了：'running' 才算有声音的通道，
      'suspended' 是被系统挂起、'none' 是根本没建成、'muted' 是用户关了 */

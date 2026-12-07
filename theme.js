@@ -218,6 +218,11 @@ function apply(theme) {
 /* 启动时读存档，默认暖米 */
 apply(byId(readSaved()) || THEMES[0]);
 
+/* 备份恢复后重新读主题 */
+api.reload = function () {
+  apply(byId(readSaved()) || THEMES[0]);
+};
+
 /* 在已填好底色的棋盘上叠釉光；opt.cy 覆盖中心高度比，opt.moyu 允许玄墨 */
 api.sheen = function (ctx, x, y, w, h, r, opt) {
   opt = opt || {};

@@ -321,6 +321,12 @@ function dropStats(uid) {
   if (a[uid]) { delete a[uid]; persistStats(); }
 }
 
+/* 备份恢复后清缓存：账号与战绩都从存储重新读 */
+function resetCache() {
+  usersCache = null;
+  statsCache = null;
+}
+
 module.exports = {
   MAX: MAX,
   list: list,
@@ -340,5 +346,6 @@ module.exports = {
   gameLabel: gameLabel,
   dropStats: dropStats,
   cpLen: cpLen,
-  normalize: normalize
+  normalize: normalize,
+  resetCache: resetCache
 };

@@ -1051,6 +1051,14 @@
       return on;
     },
     toggle: function () { return api.setOn(!on); },
+    /* 备份恢复后重读开关 */
+    reload: function () {
+      try {
+        var v = wx.getStorageSync(KEY);
+        on = (v === '' || v === undefined || v === null) ? true : (v === '1' || v === 1 || v === true);
+      } catch (e) { }
+      return on;
+    },
     attach: function (c) { bound = c || null; lastDrift = 0; lastTaunt = 0; lastRandom = 0; lastSaid = {}; waitIdx = (Math.random() * 3) | 0; },
     detach: function () { bound = null; },
     hello: out(hello),
