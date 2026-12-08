@@ -1411,8 +1411,8 @@ const Game = (function () {
       }
       g.stroke();
 
-      /* 九宫斜线：端点跟格线一起吸像素，免得斜线在宫角差出一像素 */
-      g.lineWidth = 1.1;
+      /* 九宫斜线：端点跟格线一起吸像素，线宽也取整，免得斜线在两宫角差出一像素 */
+      g.lineWidth = UI.crisp(g, 1.1).lw;
       g.beginPath();
       g.moveTo(GL.x(px(3)), GL.y(py(0))); g.lineTo(GL.x(px(5)), GL.y(py(2)));
       g.moveTo(GL.x(px(5)), GL.y(py(0))); g.lineTo(GL.x(px(3)), GL.y(py(2)));
@@ -1420,8 +1420,9 @@ const Game = (function () {
       g.moveTo(GL.x(px(5)), GL.y(py(7))); g.lineTo(GL.x(px(3)), GL.y(py(9)));
       g.stroke();
 
-      /* 兵炮位标记 */
-      g.lineWidth = 1.05;
+      /* 兵炮位标记：四角短刻痕也是横平竖直，锚点与端点一并吸像素 */
+      var GM = UI.crisp(g, 1.05);
+      g.lineWidth = GM.lw;
       g.globalAlpha = 0.55;
       for (var i = 0; i < STARS.length; i++) {
         var sc = STARS[i][0], sr = STARS[i][1];
@@ -1431,10 +1432,11 @@ const Game = (function () {
         if (sc < 8) dirs.push([1, -1], [1, 1]);
         for (var k = 0; k < dirs.length; k++) {
           var ox = dirs[k][0] * gp, oy = dirs[k][1] * gp;
+          var ax = GM.x(x + ox), ay = GM.y(y + oy);
           g.beginPath();
-          g.moveTo(x + ox + dirs[k][0] * l, y + oy);
-          g.lineTo(x + ox, y + oy);
-          g.lineTo(x + ox, y + oy + dirs[k][1] * l);
+          g.moveTo(GM.x(x + ox + dirs[k][0] * l), ay);
+          g.lineTo(ax, ay);
+          g.lineTo(ax, GM.y(y + oy + dirs[k][1] * l));
           g.stroke();
         }
       }
