@@ -85,6 +85,37 @@ function stamp(g, cx, top) {
   });
 }
 
+/* 朱印「弈」：与首页右上角同一形制（圆角朱底 + 米白内框 + 京華白字），
+   按 size/52 等比缩放，略去首页的按压缩放 */
+function redSeal(g, cx, top, size) {
+  const k = size / 52;
+  const x = cx - size * 0.5;
+  const cy = top + size * 0.5;
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(-4 * Math.PI / 180);
+  g.translate(-cx, -cy);
+
+  UI.withShadow(g, T.accentGlow, 12 * k, 4 * k, function () {
+    UI.fillRoundRect(g, x, top, size, size, 10 * k, T.seal);
+  });
+
+  g.strokeStyle = 'rgba(251,247,239,.75)';
+  g.lineWidth = 1.5 * k;
+  UI.roundRectPath(g, cx - 20 * k, cy - 20 * k, 40 * k, 40 * k, 5 * k);
+  g.stroke();
+
+  g.font = T.title(27 * k, 400);
+  g.fillStyle = T.sealInk;
+  g.strokeStyle = T.sealInk;
+  g.lineWidth = T.SEAL_STAKE * k;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('弈', cx, cy + 1 * k);
+  g.strokeText('弈', cx, cy + 1 * k);
+  g.restore();
+}
+
 function frame(g) {
   g.strokeStyle = T.goldLine;
   g.lineWidth = 1;
@@ -127,6 +158,9 @@ function paintBrand(g) {
   g.fillText('境', x + wYi + 8, base - 1.1);
   g.strokeText('境', x + wYi + 8, base - 1.1);
   stamp(g, x + total + 24, base + 3.5 - 40);
+
+  /* 朱印「弈」：垫在标题与诗句之间，让品牌卡正中有一点朱红 */
+  redSeal(g, W * 0.5, 198, 46);
 
   g.font = T.serif(15, 400);
   g.fillStyle = T.ink2;
