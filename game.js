@@ -166,7 +166,7 @@ const app = {
     const top = stack[stack.length - 1];
     if (top && top.refresh) top.refresh();
     dirty = true;
-    /* 已下载的新版本留到此刻才提示，免得在对局中打断 */
+    /* 回大厅途中若已离开对局页，把暂存的新版本提示补上 */
     promptUpdate();
   },
   back: function () {
@@ -178,8 +178,8 @@ const app = {
     const top = stack[stack.length - 1];
     if (top && top.refresh) top.refresh();
     dirty = true;
-    /* 退回大厅这一层才提示新版本；仍在中途页则不打扰 */
-    if (stack.length === 1) promptUpdate();
+    /* 离开对局页就提示新版本；仍在对局页则不打扰 */
+    if (!inPlay()) promptUpdate();
   }
 };
 
@@ -370,12 +370,17 @@ Share.register();
 
 /* ---------- 版本更新 ----------
    小游戏在冷启动时自动检查并下载新包，默认要再冷启动一次才生效。
-   下载完成（onUpdateReady）先记下，等回到大厅再提示「立即重启」：
-   对局中弹窗会打断棋手，虽然重启后能续档，也不如让人下完这一局。
-   回到大厅那一刻补提示，更新不会被拖到下次冷启动。
+   下载完成（onUpdateReady）时，只要不在对局页就当场提示「立即重启」；
+   对局中先记下，等离开对局页的那一步再提示——弹窗会打断棋手，
+   虽然重启后能续档，也不如让人下完这一局。其他页弹窗不影响。
    选「稍后」也不影响——下次冷启动同样会切到新版本。 */
-let pendingUpdate = null;   /* 已下载完、等回大厅提示的 UpdateManager */
+let pendingUpdate = null;   /* 已下载完、等离开对局页提示的 UpdateManager */
 let updateAsked = false;    /* 本次会话提示过一次就不再反复打扰 */
+
+function inPlay() {
+  const t = stack[stack.length - 1];
+  return !!(t && t instanceof Play);
+}
 
 function promptUpdate() {
   if (!pendingUpdate || updateAsked) return;
@@ -400,8 +405,7 @@ function watchUpdate() {
     const um = wx.getUpdateManager();
     um.onUpdateReady(function () {
       pendingUpdate = um;
-      /* 已经在大厅就当场提示；在对局 / 账号 / 难度页则等回到栈底 */
-      if (stack.length === 1) promptUpdate();
+      if (!inPlay()) promptUpdate();   /* 对局中则等离开那一页再提示 */
     });
   } catch (e) {}
 }

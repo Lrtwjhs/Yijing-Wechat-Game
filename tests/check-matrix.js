@@ -150,8 +150,8 @@ async function playRandom(p, plies, maxMs, nx) {
   ok(/dirty = false;\s*render\(\)/.test(gj), '主循环先清标记再渲染，draw 内的续帧请求不被吞');
   ok(gj.indexOf('getUpdateManager') >= 0 && gj.indexOf('applyUpdate') >= 0,
     '启动监听新包，下载完成可立即重启更新');
-  ok(gj.indexOf('pendingUpdate') >= 0 && /stack\.length === 1/.test(gj) && /promptUpdate\(\)/.test(gj),
-    '新版本下载完先记下，回到大厅才提示重启');
+  ok(gj.indexOf('pendingUpdate') >= 0 && /instanceof Play/.test(gj) && /promptUpdate\(\)/.test(gj),
+    '新版本下载完先记下，离开对局页才提示重启');
 
   console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
   process.exit(fail ? 1 : 0);
