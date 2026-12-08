@@ -166,6 +166,8 @@ const app = {
     const top = stack[stack.length - 1];
     if (top && top.refresh) top.refresh();
     dirty = true;
+    /* 已下载的新版本留到此刻才提示，免得在对局中打断 */
+    promptUpdate();
   },
   back: function () {
     UI.press.reset();
@@ -176,6 +178,8 @@ const app = {
     const top = stack[stack.length - 1];
     if (top && top.refresh) top.refresh();
     dirty = true;
+    /* 退回大厅这一层才提示新版本；仍在中途页则不打扰 */
+    if (stack.length === 1) promptUpdate();
   }
 };
 
@@ -366,24 +370,38 @@ Share.register();
 
 /* ---------- 版本更新 ----------
    小游戏在冷启动时自动检查并下载新包，默认要再冷启动一次才生效。
-   下载完成（onUpdateReady）时给一次「立即重启」，applyUpdate 会强制重启并运行新包；
+   下载完成（onUpdateReady）先记下，等回到大厅再提示「立即重启」：
+   对局中弹窗会打断棋手，虽然重启后能续档，也不如让人下完这一局。
+   回到大厅那一刻补提示，更新不会被拖到下次冷启动。
    选「稍后」也不影响——下次冷启动同样会切到新版本。 */
+let pendingUpdate = null;   /* 已下载完、等回大厅提示的 UpdateManager */
+let updateAsked = false;    /* 本次会话提示过一次就不再反复打扰 */
+
+function promptUpdate() {
+  if (!pendingUpdate || updateAsked) return;
+  updateAsked = true;
+  const um = pendingUpdate;
+  wx.showModal({
+    title: '发现新版本',
+    content: '新版本已下载完成，重启后生效。',
+    confirmText: '立即重启',
+    cancelText: '稍后',
+    success: function (r) {
+      if (r && r.confirm && um.applyUpdate) {
+        try { um.applyUpdate(); } catch (e) {}
+      }
+    }
+  });
+}
+
 function watchUpdate() {
   if (typeof wx === 'undefined' || typeof wx.getUpdateManager !== 'function') return;
   try {
     const um = wx.getUpdateManager();
     um.onUpdateReady(function () {
-      wx.showModal({
-        title: '发现新版本',
-        content: '新版本已下载完成，重启后生效。',
-        confirmText: '立即重启',
-        cancelText: '稍后',
-        success: function (r) {
-          if (r && r.confirm && um.applyUpdate) {
-            try { um.applyUpdate(); } catch (e) {}
-          }
-        }
-      });
+      pendingUpdate = um;
+      /* 已经在大厅就当场提示；在对局 / 账号 / 难度页则等回到栈底 */
+      if (stack.length === 1) promptUpdate();
     });
   } catch (e) {}
 }
