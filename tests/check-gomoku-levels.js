@@ -126,6 +126,8 @@ function legal(mv, b) {
   ok(/E\.aiMove\(level, board, false, path\)/.test(view), '低两档仍走静态启发，且喂坐标数组');
   ok(/aiDeep: aiDeep/.test(core), 'core 把 aiDeep 挂上导出');
   ok(/Persona\.taunt\('undo'\)/.test(play), '悔棋调侃接上');
+  ok(/blocks\.length && Math\.random\(\) < 0\.5/.test(core), '入微堵四率回到陪练档（50%）');
+  ok(/Math\.min\(18, cands\.length\)/.test(core), '入微随机池放宽到 18，弱于其余棋种的 1 档定位');
   ok(/self\.freshGame = true;/.test(play) && /self\.lastSaveMoves = -1;/.test(play),
     '新局复位悔棋基线，首档不误判');
 

@@ -655,9 +655,10 @@
 
   /* ================= 五档 AI ================= */
 
-  /* 1 级 · 入微（入门陪练）：看得见「自己连五」和「对手成四」，其余随手。
+  /* 1 级 · 入微（入门陪练）：看得见「自己连五」，对手成四只应一半，其余随手。
      刻意不设防活三 —— 这是陪练档该有的样子：会还手，但给得出机会。
-     旧版只抓自己连五（连活四都只有 42% 会堵），玩家体感是「不还手」。 */
+     堵四率 50%（旧版 42%）、随机池 18：之前 85% / 12 明显强于其他棋种的入微，
+     玩家体感「不像陪练」；抓自己的五仍保留 92%，免得出现「能赢不赢」的怪相。 */
   function aiL1(b) {
     var cands = genCandidates(b, AI_C);
     if (!cands.length) return null;
@@ -667,9 +668,9 @@
       else if (cands[i].def >= R4) blocks.push(cands[i]);   /* 对手在此成四/成五，须应 */
     }
     if (wins.length && Math.random() < 0.92) return wins[(Math.random() * wins.length) | 0];
-    if (blocks.length && Math.random() < 0.85) return blocks[(Math.random() * blocks.length) | 0];
+    if (blocks.length && Math.random() < 0.5) return blocks[(Math.random() * blocks.length) | 0];
     /* 其余在邻近候选里随手取，偏弱但不至于飞到棋盘角落 */
-    var top = cands.slice(0, Math.min(12, cands.length));
+    var top = cands.slice(0, Math.min(18, cands.length));
     return top[(Math.random() * top.length) | 0];
   }
 
