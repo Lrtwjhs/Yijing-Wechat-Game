@@ -151,9 +151,9 @@ function paintBrand(g) {
   g.textBaseline = 'alphabetic';
   const total = UI.measureSpaced(g, '弈境', 8);
   const x = (W - total - 34) * 0.5;
-  /* 竖向节奏按 8dp 网格收拢：标题→诗句 32、诗句→副题 24、副题→印 16。
-     原来标题到诗句空了 63，两块字各飘各的；现在四件归成一组，整块上下留白也对称 */
-  const base = 157;
+  /* 竖向节奏按 8dp 网格分层：标题→诗句 48，诗句→副题 16、副题→印 16。
+     标题自成一组，诗句与副题、朱印收成落款；有主有次，又不像原来空 63 那样断成两截 */
+  const base = 152;
   g.fillText('弈', x, base);
   g.strokeText('弈', x, base);
   const wYi = g.measureText('弈').width;
@@ -163,12 +163,12 @@ function paintBrand(g) {
 
   g.font = T.serif(15, 400);
   g.fillStyle = T.ink2;
-  UI.drawSpacedText(g, '闲敲棋子落灯花', W * 0.5, 210, 10, 'center');
+  UI.drawSpacedText(g, '闲敲棋子落灯花', W * 0.5, 221, 10, 'center');
   g.font = T.sans(10.5, 400);
-  UI.drawSpacedText(g, '方寸之间 · 自有天地', W * 0.5, 245, 3, 'center');
+  UI.drawSpacedText(g, '方寸之间 · 自有天地', W * 0.5, 250, 3, 'center');
 
   /* 朱印「弈」：落在副题之下收住整组字，像书画落款，不插进标题与诗句之间 */
-  redSeal(g, W * 0.5, 264, 26);
+  redSeal(g, W * 0.5, 268, 26);
 }
 
 function paint(g, o) {
