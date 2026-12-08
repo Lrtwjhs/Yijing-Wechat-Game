@@ -1080,20 +1080,22 @@ const Game = (function () {
       /* 盘缘顶部 1px 高光：对自 .rv-board 的 inset 0 1px 0 rgba(255,255,255,.08) */
       T.boardEdge(g, 0, 0, VB, VB, 14 / S, { hi: 'rgba(255,255,255,.08)' });
 
-      /* 格线 */
+      /* 格线：坐标与线宽吸到物理像素，免得高 DPR 下 2px 线发虚 */
       g.strokeStyle = 'rgba(255,255,255,.14)';
-      g.lineWidth = 2;
+      var GL = UI.crisp(g, 2);
+      g.lineWidth = GL.lw;
       for (var i = 1; i < 8; i++) {
-        g.beginPath(); g.moveTo(i * GAP, 0); g.lineTo(i * GAP, VB); g.stroke();
-        g.beginPath(); g.moveTo(0, i * GAP); g.lineTo(VB, i * GAP); g.stroke();
+        g.beginPath(); g.moveTo(GL.x(i * GAP), 0); g.lineTo(GL.x(i * GAP), VB); g.stroke();
+        g.beginPath(); g.moveTo(0, GL.y(i * GAP)); g.lineTo(VB, GL.y(i * GAP)); g.stroke();
       }
       g.restore();
 
       /* 圆角描边，压住裁切边 */
+      var GB = UI.crisp(g, 2);
       g.beginPath();
-      UI.roundRectPath(g, 1, 1, VB - 2, VB - 2, 14 / S);
+      UI.roundRectPath(g, GB.x(1), GB.y(1), GB.x(VB - 1) - GB.x(1), GB.y(VB - 1) - GB.y(1), 14 / S);
       g.strokeStyle = 'rgba(0,0,0,.18)';
-      g.lineWidth = 2;
+      g.lineWidth = GB.lw;
       g.stroke();
 
       var now = Date.now();

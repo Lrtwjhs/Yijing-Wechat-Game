@@ -1493,11 +1493,15 @@ const Game = (function () {
       g.fillStyle = wg;
       g.fill();
 
+      /* 格边吸到物理像素：相邻格共用同一条对齐后的边，既不留缝也不叠色 */
+      var CL = UI.crisp(g, 1);
       var r, c;
       for (r = 0; r < 8; r++) {
         for (c = 0; c < 8; c++) {
+          var cx0 = CL.x(cellX(c)), cx1 = CL.x(cellX(c) + CELL);
+          var cy0 = CL.y(cellY(r)), cy1 = CL.y(cellY(r) + CELL);
           g.fillStyle = ((r + c) % 2 === 0) ? LIGHT : DARK;
-          g.fillRect(cellX(c), cellY(r), CELL, CELL);
+          g.fillRect(Math.min(cx0, cx1), Math.min(cy0, cy1), Math.abs(cx1 - cx0), Math.abs(cy1 - cy0));
         }
       }
 
@@ -1508,8 +1512,9 @@ const Game = (function () {
       /* 棋盘外框 */
       g.strokeStyle = T.xqLine;
       g.globalAlpha = 0.65;
-      g.lineWidth = 1.4;
-      g.strokeRect(PAD, PAD, CELL * 8, CELL * 8);
+      var GB = UI.crisp(g, 1.4);
+      g.lineWidth = GB.lw;
+      g.strokeRect(GB.x(PAD), GB.y(PAD), GB.x(PAD + CELL * 8) - GB.x(PAD), GB.y(PAD + CELL * 8) - GB.y(PAD));
       g.globalAlpha = 1;
 
       /* 坐标：翻转执黑视角时字母与数字随之镜像 */

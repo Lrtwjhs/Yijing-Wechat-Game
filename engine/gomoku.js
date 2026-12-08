@@ -445,23 +445,25 @@ function create(o) {
     const y0 = oy + pad;
     const span = (N - 1) * cell;
 
-    /* 格线 */
+    /* 格线：坐标与线宽都吸到物理像素，免得高 DPR 下 1px 线发虚 */
     g.strokeStyle = T.boardLine;
-    g.lineWidth = 1;
+    const GL = UI.crisp(g, 1);
+    g.lineWidth = GL.lw;
     g.beginPath();
     for (let i = 0; i < N; i++) {
       const p = pad + i * cell;
-      g.moveTo(x0, oy + p);
-      g.lineTo(x0 + span, oy + p);
-      g.moveTo(ox + p, y0);
-      g.lineTo(ox + p, y0 + span);
+      g.moveTo(x0, GL.y(oy + p));
+      g.lineTo(x0 + span, GL.y(oy + p));
+      g.moveTo(GL.x(ox + p), y0);
+      g.lineTo(GL.x(ox + p), y0 + span);
     }
     g.stroke();
 
     /* 外框 */
     g.strokeStyle = T.boardLineStrong;
-    g.lineWidth = 1.6;
-    g.strokeRect(x0, y0, span, span);
+    const GF = UI.crisp(g, 1.6);
+    g.lineWidth = GF.lw;
+    g.strokeRect(GF.x(x0), GF.y(y0), GF.x(x0 + span) - GF.x(x0), GF.y(y0 + span) - GF.y(y0));
 
     /* 星位：App 版固定 r=3（CELL=36，约 0.083 格），取墨色而非线色 */
     g.fillStyle = T.ink;

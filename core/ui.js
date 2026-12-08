@@ -145,6 +145,26 @@ function withShadow(ctx, color, blur, offsetY, fn) {
   ctx.restore();
 }
 
+/* 物理像素对齐：棋盘缩放到屏宽后坐标常带小数，1px 线落在半像素上会被
+   抗锯齿摊成两条淡边，看起来发虚。线宽取整到物理像素，坐标吸到线心：
+   奇数宽对齐到 x.5，偶数宽对齐到整数，边缘才落在像素边界上。
+   棋盘绘制都是等比缩放，x/y 分别取当前变换的 a/d 当设备比例；平移量 e/f
+   必须一起算——棋盘常 translate 到带小数的位置，只吸局部坐标仍会落半像素。 */
+function crisp(ctx, lw) {
+  const m = (ctx.getTransform && ctx.getTransform()) || null;
+  const sx = m && Math.abs(m.a) > 0 ? Math.abs(m.a) : 1;
+  const sy = m && Math.abs(m.d) > 0 ? Math.abs(m.d) : 1;
+  const tx = (m && m.e) || 0;
+  const ty = (m && m.f) || 0;
+  const pw = Math.max(1, Math.round((+lw || 1) * sx));
+  const off = (pw % 2) ? 0.5 : 0;
+  return {
+    lw: pw / sx,
+    x: function (v) { return (Math.round(v * sx + tx) + off - tx) / sx; },
+    y: function (v) { return (Math.round(v * sy + ty) + off - ty) / sy; }
+  };
+}
+
 function clamp(v, lo, hi) {
   return v < lo ? lo : (v > hi ? hi : v);
 }
@@ -350,6 +370,7 @@ module.exports = {
   measureSpaced: measureSpaced,
   drawSpacedText: drawSpacedText,
   withShadow: withShadow,
+  crisp: crisp,
   clamp: clamp,
   lerp: lerp,
   easeOut: easeOut,

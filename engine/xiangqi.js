@@ -1386,36 +1386,38 @@ const Game = (function () {
       /* 不画外框线（宋器素面），盘缘交给内压边交代 */
       T.boardEdge(g, 0, 0, VW, VH, 20, { inset: { color: 'rgba(58,42,24,.20)', blur: 18 } });
 
-      /* 格线：第 4~5 行之间是河，竖线在此断开 */
+      /* 格线：第 4~5 行之间是河，竖线在此断开。
+         坐标与线宽吸到物理像素，免得高 DPR 下细线发虚 */
       g.strokeStyle = XQLINE;
-      g.lineWidth = 1.15;
+      var GL = UI.crisp(g, 1.15);
+      g.lineWidth = GL.lw;
       g.globalAlpha = 0.62;
       var r, c;
       g.beginPath();
       for (r = 0; r < ROWS; r++) {
-        g.moveTo(px(0), py(r));
-        g.lineTo(px(8), py(r));
+        g.moveTo(px(0), GL.y(py(r)));
+        g.lineTo(px(8), GL.y(py(r)));
       }
       for (c = 0; c < COLS; c++) {
         if (c === 0 || c === 8) {
-          g.moveTo(px(c), py(0));
-          g.lineTo(px(c), py(9));
+          g.moveTo(GL.x(px(c)), py(0));
+          g.lineTo(GL.x(px(c)), py(9));
         } else {
-          g.moveTo(px(c), py(0));
-          g.lineTo(px(c), py(4));
-          g.moveTo(px(c), py(5));
-          g.lineTo(px(c), py(9));
+          g.moveTo(GL.x(px(c)), py(0));
+          g.lineTo(GL.x(px(c)), py(4));
+          g.moveTo(GL.x(px(c)), py(5));
+          g.lineTo(GL.x(px(c)), py(9));
         }
       }
       g.stroke();
 
-      /* 九宫斜线 */
+      /* 九宫斜线：端点跟格线一起吸像素，免得斜线在宫角差出一像素 */
       g.lineWidth = 1.1;
       g.beginPath();
-      g.moveTo(px(3), py(0)); g.lineTo(px(5), py(2));
-      g.moveTo(px(5), py(0)); g.lineTo(px(3), py(2));
-      g.moveTo(px(3), py(7)); g.lineTo(px(5), py(9));
-      g.moveTo(px(5), py(7)); g.lineTo(px(3), py(9));
+      g.moveTo(GL.x(px(3)), GL.y(py(0))); g.lineTo(GL.x(px(5)), GL.y(py(2)));
+      g.moveTo(GL.x(px(5)), GL.y(py(0))); g.lineTo(GL.x(px(3)), GL.y(py(2)));
+      g.moveTo(GL.x(px(3)), GL.y(py(7))); g.lineTo(GL.x(px(5)), GL.y(py(9)));
+      g.moveTo(GL.x(px(5)), GL.y(py(7))); g.lineTo(GL.x(px(3)), GL.y(py(9)));
       g.stroke();
 
       /* 兵炮位标记 */

@@ -1482,12 +1482,13 @@ const Game = (function () {
         g.fillRect(0, 0, VS, VS);
       }
 
-      /* 格线 */
+      /* 格线：坐标与线宽吸到物理像素，免得高 DPR 下细线发虚 */
       g.strokeStyle = T.boardLine;
-      g.lineWidth = lw;
+      var GL = UI.crisp(g, lw);
+      g.lineWidth = GL.lw;
       for (var i = 0; i < N; i++) {
-        g.beginPath(); g.moveTo(px(0), px(i)); g.lineTo(px(N - 1), px(i)); g.stroke();
-        g.beginPath(); g.moveTo(px(i), px(0)); g.lineTo(px(i), px(N - 1)); g.stroke();
+        g.beginPath(); g.moveTo(px(0), GL.y(px(i))); g.lineTo(px(N - 1), GL.y(px(i))); g.stroke();
+        g.beginPath(); g.moveTo(GL.x(px(i)), px(0)); g.lineTo(GL.x(px(i)), px(N - 1)); g.stroke();
       }
 
       /* 星位 */
