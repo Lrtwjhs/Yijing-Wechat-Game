@@ -1,7 +1,7 @@
 {
   "description": "弈境 · 微信小游戏版（单机 AI 对弈）",
   "compileType": "game",
-  "appid": "wx7aea2b90476adc22",
+  "appid": "",
   "projectname": "yijing-wechat",
   "libVersion": "3.5.5",
   "packOptions": {
