@@ -2,7 +2,7 @@
   <img src="docs/screenshots/banner.png" alt="弈境 · 五棋对弈" width="100%">
 </p>
 
-<h1 align="center">弈境 · 五棋对弈</h1>
+<h1 align="center">弈境棋游 · 五棋对弈</h1>
 
 <p align="center">
   一款用 Canvas 2D 逐像素手绘界面的微信小游戏<br>
@@ -19,11 +19,11 @@
 
 ## 一、这是什么
 
-弈境是一款**单机五棋对弈**微信小游戏。它没有使用 WXML / WXSS，整个界面——首页、对局、弹窗、棋盘、棋子、印章、落款——都由 `wx.createCanvas()` 上的 Canvas 2D 逐像素绘制，尺寸按 `u = 屏宽 / 750` 统一换算，一套代码适配不同机型。
+弈境棋游是一款**单机五棋对弈**微信小游戏，已上线微信小游戏，可直接搜索。它没有使用 WXML / WXSS，整个界面——首页、对局、弹窗、棋盘、棋子、印章、落款——都由 `wx.createCanvas()` 上的 Canvas 2D 逐像素绘制，尺寸按 `u = 屏宽 / 750` 统一换算，一套代码适配不同机型。
 
 五种棋的规则与 AI 全部在本地计算，不联网、不依赖服务端；账号、战绩、存档、棋谱存在 `wx.setStorageSync` 里，可随时续弈或复盘。
 
-- 微信小游戏 AppID：不随文档公开，导入时填你自己的小游戏 AppID 或测试号（`compileType: game`）
+- 微信小游戏 AppID：导入时填你自己的小游戏 AppID 或测试号（`compileType: game`）
 - 当前版本：**3.3.1 Beta**
 - 适配：竖屏手机，三档屏高（667 / 812 / 926）自动排版
 
